@@ -22,10 +22,14 @@ Primary goals:
 
 # Architecture Principles
 
-- Controllers must stay thin.
-- Business logic belongs in services.
-- Persistence logic belongs in repositories.
-- Public DTOs must be separated from entities.
+Hexagonal Architecture (Ports & Adapters).
+
+- Domain layer is pure Java: no framework annotations, no infrastructure imports.
+- All dependencies point inward — adapters depend on ports, never the reverse.
+- Inbound ports define use-case interfaces; outbound ports define repository/client interfaces.
+- Adapters (web, persistence, redis, messaging) implement or call ports.
+- Controllers (inbound adapters) must stay thin — convert request/response only.
+- Public DTOs live in the adapter layer, completely separated from domain models.
 - Use Redis for queue state, idempotency keys, and short-lived reservation holds.
 - Use Kafka for non-critical async side effects.
 - Keep critical transaction scope minimal.

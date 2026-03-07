@@ -1,12 +1,15 @@
 ---
 alwaysApply: true
 ---
-# Backend Rules
+# Backend Rules (Hexagonal Architecture)
 
 Applies to: src/main/**, src/test/**
 
-- Keep controllers thin.
-- Put business logic in services.
-- Put persistence logic in repositories.
-- Validate request DTOs at the boundary.
-- Do not access Redis or DB directly from controllers.
+- Follow Hexagonal Architecture: domain → application (ports) → adapter.
+- Domain layer must be pure Java — no Spring annotations, no infrastructure imports.
+- All dependencies point inward: adapters depend on ports, never the reverse.
+- Inbound adapters (controllers) stay thin — convert request/response DTOs only.
+- Business logic belongs in domain services or application use-case implementations.
+- Outbound adapters implement outbound port interfaces (repositories, clients).
+- Request/Response DTOs live in the adapter layer, separated from domain models.
+- Do not access Redis or DB directly from controllers or domain layer.
