@@ -1,0 +1,9 @@
+---
+alwaysApply: true
+---
+# Domain Rules
+
+- Keep event, queue, inventory, reservation, order, and payment boundaries clear.
+- Do not mix reservation state transitions with payment side effects in one class.
+- Keep reservation lifecycle explicit.
+- Keep inventory mutation flows traceable.

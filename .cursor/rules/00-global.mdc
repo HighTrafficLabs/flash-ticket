@@ -1,0 +1,10 @@
+---
+alwaysApply: true
+---
+# Global Rules
+
+- Prefer minimal safe diffs over broad rewrites.
+- Follow existing package and naming patterns.
+- Do not modify secrets, generated files, or unrelated configs.
+- For every behavior change, consider tests.
+- Keep code easy to rollback.

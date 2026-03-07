@@ -1,0 +1,10 @@
+---
+alwaysApply: true
+---
+# Performance Rules
+
+- Avoid N+1 queries.
+- Use pagination for list reads.
+- Cache only where invalidation path is clear.
+- Keep critical write transactions small.
+- Consider burst traffic on event open endpoints.

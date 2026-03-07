@@ -1,0 +1,9 @@
+---
+alwaysApply: true
+---
+# Test Rules
+
+- Bug fixes should include regression tests when feasible.
+- Reservation and inventory flows require integration tests when behavior changes.
+- Keep tests deterministic.
+- Prefer targeted tests over huge broad tests.

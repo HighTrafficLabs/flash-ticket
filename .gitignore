@@ -1,0 +1,57 @@
+# Build
+build/
+out/
+target/
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.project
+.classpath
+.settings/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env / secrets (never commit)
+.env
+.env.*
+!.env.example
+*.env.local
+application-local.yml
+application-local.properties
+*-local.yml
+*-local.properties
+
+# Logs & temp
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+
+# Java
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+hs_err_pid*
+
+# Test / coverage
+.coverage
+coverage/
+*.lcov
+test-output/
+
+# Cursor/Editor (optional: uncomment if you don't want to track)
+# .cursor/
+# .claude/

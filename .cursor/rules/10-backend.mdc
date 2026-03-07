@@ -1,0 +1,12 @@
+---
+alwaysApply: true
+---
+# Backend Rules
+
+Applies to: src/main/**, src/test/**
+
+- Keep controllers thin.
+- Put business logic in services.
+- Put persistence logic in repositories.
+- Validate request DTOs at the boundary.
+- Do not access Redis or DB directly from controllers.
