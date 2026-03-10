@@ -12,8 +12,8 @@ Primary goals:
 
 # Tech Stack
 
-- Backend: Spring Boot
-- Language: Java 21
+- Backend: Spring Boot 4.0
+- Language: Java 25
 - Build: Gradle
 - DB: PostgreSQL
 - Cache/coordination: Redis
