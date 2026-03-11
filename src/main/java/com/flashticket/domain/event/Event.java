@@ -1,0 +1,88 @@
+package com.flashticket.domain.event;
+
+import java.time.ZonedDateTime;
+import java.util.Objects;
+
+/**
+ * 이벤트 도메인 모델.
+ *
+ * <p>제목, 설명, 시작·종료 시각, 상태를 가진 엔티티로, 생성 시 기본적인 유효성(제목 공백 불가, 종료 시각은 시작 시각 이후)을 보장한다.
+ */
+public class Event {
+
+  private final String title;
+  private final String description;
+  private final ZonedDateTime startAt;
+  private final ZonedDateTime endAt;
+  private final EventStatus status;
+
+  private Event(
+      String title,
+      String description,
+      ZonedDateTime startAt,
+      ZonedDateTime endAt,
+      EventStatus status) {
+    this.title = title;
+    this.description = description;
+    this.startAt = startAt;
+    this.endAt = endAt;
+    this.status = status;
+  }
+
+  /**
+   * 새로운 이벤트를 생성한다.
+   *
+   * @param title 이벤트 제목 (공백 불가)
+   * @param description 이벤트 설명 (선택)
+   * @param startAt 이벤트 시작 시각
+   * @param endAt 이벤트 종료 시각 (시작 시각 이후여야 함)
+   * @param status 이벤트 상태
+   * @return 생성된 {@link Event}
+   * @throws IllegalArgumentException 제목이 비어 있거나 종료 시각이 시작 시각 이전인 경우
+   * @throws NullPointerException 시작 시각, 종료 시각, 상태가 null 인 경우
+   */
+  public static Event create(
+      String title,
+      String description,
+      ZonedDateTime startAt,
+      ZonedDateTime endAt,
+      EventStatus status) {
+    if (title == null || title.trim().isEmpty()) {
+      throw new IllegalArgumentException("title must not be blank");
+    }
+    Objects.requireNonNull(startAt, "startAt must not be null");
+    Objects.requireNonNull(endAt, "endAt must not be null");
+    Objects.requireNonNull(status, "status must not be null");
+
+    if (!endAt.isAfter(startAt)) {
+      throw new IllegalArgumentException("endAt must be after startAt");
+    }
+
+    return new Event(title.trim(), description, startAt, endAt, status);
+  }
+
+  /** 이벤트 제목. */
+  public String getTitle() {
+    return title;
+  }
+
+  /** 이벤트 설명. */
+  public String getDescription() {
+    return description;
+  }
+
+  /** 이벤트 시작 시각. */
+  public ZonedDateTime getStartAt() {
+    return startAt;
+  }
+
+  /** 이벤트 종료 시각. */
+  public ZonedDateTime getEndAt() {
+    return endAt;
+  }
+
+  /** 이벤트 상태. */
+  public EventStatus getStatus() {
+    return status;
+  }
+}
