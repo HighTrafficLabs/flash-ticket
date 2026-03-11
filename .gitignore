@@ -1,6 +1,6 @@
 # Build
 build/
-out/
+/out/
 target/
 .gradle/
 !gradle/wrapper/gradle-wrapper.jar
