@@ -23,8 +23,8 @@
 
 | 구분 | 기술 |
 |------|------|
-| **Language** | Java 21 |
-| **Framework** | Spring Boot |
+| **Language** | Java 25 |
+| **Framework** | Spring Boot 4.0 |
 | **Build** | Gradle |
 | **Database** | PostgreSQL |
 | **Cache / 분산 조율** | Redis |
@@ -129,7 +129,7 @@ event → queue → inventory → reservation → order → payment
 
 ### 사전 요구사항
 
-- Java 21+
+- Java 25
 - Docker & Docker Compose (PostgreSQL, Redis, Kafka)
 
 ### 실행
