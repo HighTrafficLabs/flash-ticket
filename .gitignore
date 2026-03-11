@@ -1,6 +1,6 @@
 # Build
 build/
-out/
+/out/
 target/
 .gradle/
 !gradle/wrapper/gradle-wrapper.jar
@@ -51,6 +51,11 @@ hs_err_pid*
 coverage/
 *.lcov
 test-output/
+
+# Blog drafts (published on Tistory, not tracked in git)
+docs/blog/
+docs/diagrams/
+docs/DIAGRAM_*.md
 
 # Cursor/Editor (optional: uncomment if you don't want to track)
 # .cursor/
