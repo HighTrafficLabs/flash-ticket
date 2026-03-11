@@ -1,0 +1,84 @@
+package com.flashticket.application.service.event;
+
+import com.flashticket.application.port.in.event.CreateEventUseCase.CreateEventCommand;
+import com.flashticket.application.port.out.event.EventRepositoryPort;
+import com.flashticket.domain.event.Event;
+import com.flashticket.domain.event.EventStatus;
+import java.time.ZonedDateTime;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+
+/**
+ * {@link EventService} 유즈케이스 구현 테스트.
+ *
+ * <p>EventRepositoryPort를 목으로 두고 도메인 로직 위임과 예외 처리를 검증한다.
+ */
+class EventServiceTest {
+
+  @Mock private EventRepositoryPort eventRepositoryPort;
+
+  private EventService eventService;
+
+  @BeforeEach
+  void setUp() {
+    MockitoAnnotations.openMocks(this);
+    eventService = new EventService(eventRepositoryPort);
+  }
+
+  @Test
+  @DisplayName("CreateEventCommand로 이벤트를 생성하면 도메인 팩토리를 거쳐 리포지토리에 저장된다")
+  void createEvent_savesViaRepository() {
+    ZonedDateTime startAt = ZonedDateTime.now().plusDays(1);
+    ZonedDateTime endAt = startAt.plusHours(2);
+    CreateEventCommand command =
+        new CreateEventCommand("콘서트", "설명", startAt, endAt, EventStatus.PUBLISHED);
+
+    Event saved =
+        Event.create("콘서트", "설명", startAt, endAt, EventStatus.PUBLISHED);
+    given(eventRepositoryPort.save(org.mockito.ArgumentMatchers.any(Event.class)))
+        .willReturn(saved);
+
+    Event result = eventService.createEvent(command);
+
+    then(eventRepositoryPort).should().save(org.mockito.ArgumentMatchers.any(Event.class));
+    assertThat(result.getTitle()).isEqualTo("콘서트");
+    assertThat(result.getStatus()).isEqualTo(EventStatus.PUBLISHED);
+  }
+
+  @Test
+  @DisplayName("이벤트 ID로 조회 시 존재하면 반환한다")
+  void getEvent_whenExists_returnsEvent() {
+    Event event =
+        Event.create(
+            "콘서트",
+            "설명",
+            ZonedDateTime.now().plusDays(1),
+            ZonedDateTime.now().plusDays(1).plusHours(2),
+            EventStatus.PUBLISHED);
+    given(eventRepositoryPort.findById(1L)).willReturn(Optional.of(event));
+
+    Event result = eventService.getEvent(1L);
+
+    assertThat(result).isSameAs(event);
+  }
+
+  @Test
+  @DisplayName("이벤트 ID로 조회 시 존재하지 않으면 NoSuchElementException을 던진다")
+  void getEvent_whenNotExists_throws() {
+    given(eventRepositoryPort.findById(99L)).willReturn(Optional.empty());
+
+    assertThatThrownBy(() -> eventService.getEvent(99L))
+        .isInstanceOf(NoSuchElementException.class)
+        .hasMessageContaining("99");
+  }
+}
+
