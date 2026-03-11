@@ -7,3 +7,4 @@ alwaysApply: true
 - Reservation and inventory flows require integration tests when behavior changes.
 - Keep tests deterministic.
 - Prefer targeted tests over huge broad tests.
+- **TDD is mandatory** (see `.cursor/rules/45-tdd.mdc`).

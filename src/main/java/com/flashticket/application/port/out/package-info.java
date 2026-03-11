@@ -1,4 +1,2 @@
-/**
- * Outbound ports — repository / client interfaces (driven).
- */
+/** Outbound ports — repository / client interfaces (driven). */
 package com.flashticket.application.port.out;
