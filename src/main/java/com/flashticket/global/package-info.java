@@ -1,4 +1,2 @@
-/**
- * Global — shared config, exception handling, utilities.
- */
+/** Global — shared config, exception handling, utilities. */
 package com.flashticket.global;
