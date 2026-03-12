@@ -28,15 +28,7 @@ public class EventPersistenceAdapter implements EventRepositoryPort {
   public Event save(Event event) {
     Event toSave = event;
     if (event.getId() == null) {
-      long newId = idGeneratorPort.nextId();
-      toSave =
-          Event.reconstitute(
-              newId,
-              event.getTitle(),
-              event.getDescription(),
-              event.getStartAt(),
-              event.getEndAt(),
-              event.getStatus());
+      toSave = event.withId(idGeneratorPort.nextId());
     }
     EventJpaEntity entity = EventJpaEntity.fromDomain(toSave);
     EventJpaEntity saved = eventJpaRepository.save(entity);

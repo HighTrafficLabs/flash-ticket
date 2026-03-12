@@ -35,14 +35,15 @@ class EventPersistenceAdapterTest {
     assertThat(saved.getId()).isNotNull().isGreaterThan(1L << 20); // Snowflake 스타일 ID
     assertThat(saved.getTitle()).isEqualTo("콘서트");
 
-    Event found =
-        eventPersistenceAdapter
-            .findById(saved.getId())
-            .orElseThrow(() -> new AssertionError("Event not found"));
-
-    assertThat(found.getId()).isEqualTo(saved.getId());
-    assertThat(found.getTitle()).isEqualTo("콘서트");
-    assertThat(found.getStartAt()).isEqualTo(startAt);
-    assertThat(found.getEndAt()).isEqualTo(endAt);
+    assertThat(eventPersistenceAdapter.findById(saved.getId()))
+        .isPresent()
+        .get()
+        .satisfies(
+            found -> {
+              assertThat(found.getId()).isEqualTo(saved.getId());
+              assertThat(found.getTitle()).isEqualTo("콘서트");
+              assertThat(found.getStartAt()).isEqualTo(startAt);
+              assertThat(found.getEndAt()).isEqualTo(endAt);
+            });
   }
 }

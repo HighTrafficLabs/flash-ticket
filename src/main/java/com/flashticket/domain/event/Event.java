@@ -85,6 +85,18 @@ public class Event {
     return new Event(id, title, description, startAt, endAt, status);
   }
 
+  /**
+   * 현재 이벤트에 ID를 부여한 새 인스턴스를 반환한다.
+   *
+   * <p>저장 전 Snowflake 등 애플리케이션 생성 ID를 부여할 때 사용한다.
+   *
+   * @param id 부여할 이벤트 ID
+   * @return ID가 부여된 새 {@link Event}
+   */
+  public Event withId(long id) {
+    return new Event(id, this.title, this.description, this.startAt, this.endAt, this.status);
+  }
+
   /** 이벤트 ID. 아직 저장 전이면 null 일 수 있다. */
   public Long getId() {
     return id;
