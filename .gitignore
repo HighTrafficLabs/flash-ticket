@@ -60,3 +60,7 @@ docs/DIAGRAM_*.md
 # Cursor/Editor (optional: uncomment if you don't want to track)
 # .cursor/
 # .claude/
+
+# Local AI/editor state (do not track)
+.claude/settings.local.json
+.omc/
