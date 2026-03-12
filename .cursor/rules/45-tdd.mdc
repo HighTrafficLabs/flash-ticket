@@ -1,0 +1,22 @@
+---
+description: Enforce test-first TDD with edge-case coverage before refactor
+alwaysApply: true
+---
+# TDD (Test-First) is Mandatory
+
+- **Default workflow is RED → GREEN → REFACTOR.** 기능/버그 작업을 시작하기 전에 반드시 실패하는 테스트(RED)를 먼저 작성하고, 그 테스트를 통과시키는 최소 구현(GREEN) 후, 마지막에 리팩토링(REFACTOR)을 수행한다.
+- **테스트 없이 기능 코드 변경 금지.** 포맷팅, 순수 rename 등 *행동(behavior)이 100% 동일함을 설명할 수 있는* 기계적 변경을 제외하면, 테스트 없이 `src/main/**` 코드를 추가/변경하지 않는다.
+- **Edge cases must be enumerated and covered.** 새로운/변경되는 동작에 대해, 구현 전에 엣지케이스를 글 머리표로 나열하고, 아래 항목들이 가능한 한 테스트 케이스로 포함되도록 한다:
+  - **Null/empty/blank** inputs and collections
+  - **Boundary values** (min/max, off-by-one, zero/negative where applicable)
+  - **Duplicates/idempotency** (same request twice, retried messages)
+  - **Ordering and pagination** (stable sort, page boundaries, empty last page)
+  - **Concurrency/races** for reservation/inventory/order/payment flows when applicable
+  - **Time** (expiration, clock skew assumptions) and deterministic time control in tests
+  - **Error mapping** (exception → error code/HTTP status) and rollback/compensation expectations
+- **Refactor only after GREEN.** 테스트가 모두 GREEN인 상태에서만 리팩토링을 수행하고, 리팩토링 전후에 동일한 테스트 세트를 유지하면서 녹색 상태를 보장한다. 리팩토링에는 계층 간 로직 이동도 포함된다.
+
+## Practical constraints
+
+- Prefer **small, focused tests** over broad end-to-end tests, but use **integration tests** when changing reservation/inventory flows.
+- Tests must be **deterministic** (no real time, random, shared mutable state, or external dependencies without control).

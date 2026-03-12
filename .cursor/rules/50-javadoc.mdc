@@ -1,0 +1,14 @@
+---
+description: Require Javadoc on public types and methods
+alwaysApply: true
+---
+# Javadoc Rules
+
+- **클래스/인터페이스/열거형**: `src/main/**`의 공개 타입(public)은 한 줄 요약 Javadoc을 반드시 가진다.
+- **공개 메서드/생성자**:
+  - 한 줄 요약(무엇을 하는지)
+  - `@param` / `@return` / `@throws`를 필요 시 명시한다.
+  - 비즈니스 인variant, 예외 상황, 부작용(외부 호출, 상태 변경)이 있으면 Javadoc에 적는다.
+- **도메인 레이어**: 핵심 개념(Event, Inventory, Queue, Reservation, Order, Payment 등)은 Javadoc으로 역할·제약 조건을 짧게 기술한다.
+- 테스트(`src/test/**`)는 선택 사항이지만, 복잡한 시나리오 테스트 클래스에는 무엇을 검증하는 테스트인지 한 줄 설명을 권장한다.
+
