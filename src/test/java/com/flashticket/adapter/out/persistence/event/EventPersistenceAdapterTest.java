@@ -1,20 +1,24 @@
 package com.flashticket.adapter.out.persistence.event;
 
+import com.flashticket.adapter.out.id.SnowflakeIdGenerator;
 import com.flashticket.domain.event.Event;
 import com.flashticket.domain.event.EventStatus;
 import java.time.ZonedDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * {@link EventPersistenceAdapter}의 기본 저장·조회 동작을 검증하는 테스트.
  *
- * <p>Spring Boot 컨텍스트와 H2 인메모리 DB, Spring Data JPA 자동 구성을 사용한다.
+ * <p>{@link DataJpaTest}로 JPA 관련 빈만 로드하고, {@link Import}로 영속성 어댑터와 ID 생성기를
+ * 수동 등록한다.
  */
-@SpringBootTest
+@DataJpaTest
+@Import({EventPersistenceAdapter.class, SnowflakeIdGenerator.class})
 class EventPersistenceAdapterTest {
 
   @Autowired private EventPersistenceAdapter eventPersistenceAdapter;
