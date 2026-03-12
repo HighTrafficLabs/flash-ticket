@@ -6,8 +6,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.ZonedDateTime;
@@ -22,7 +20,6 @@ import java.time.ZonedDateTime;
 public class EventJpaEntity {
 
   @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
   @Column(nullable = false)
@@ -68,7 +65,7 @@ public class EventJpaEntity {
    */
   public static EventJpaEntity fromDomain(Event event) {
     return new EventJpaEntity(
-        null,
+        event.getId(),
         event.getTitle(),
         event.getDescription(),
         event.getStartAt(),
@@ -82,7 +79,7 @@ public class EventJpaEntity {
    * @return 도메인 이벤트
    */
   public Event toDomain() {
-    return Event.create(title, description, startAt, endAt, status);
+    return Event.reconstitute(id, title, description, startAt, endAt, status);
   }
 
   public Long getId() {

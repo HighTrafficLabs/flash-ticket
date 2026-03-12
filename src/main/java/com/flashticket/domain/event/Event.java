@@ -10,6 +10,7 @@ import java.util.Objects;
  */
 public class Event {
 
+  private final Long id;
   private final String title;
   private final String description;
   private final ZonedDateTime startAt;
@@ -17,11 +18,13 @@ public class Event {
   private final EventStatus status;
 
   private Event(
+      Long id,
       String title,
       String description,
       ZonedDateTime startAt,
       ZonedDateTime endAt,
       EventStatus status) {
+    this.id = id;
     this.title = title;
     this.description = description;
     this.startAt = startAt;
@@ -58,7 +61,33 @@ public class Event {
       throw new IllegalArgumentException("endAt must be after startAt");
     }
 
-    return new Event(title.trim(), description, startAt, endAt, status);
+    return new Event(null, title.trim(), description, startAt, endAt, status);
+  }
+
+  /**
+   * 이미 저장된 이벤트를 복원한다.
+   *
+   * @param id 이벤트 ID
+   * @param title 이벤트 제목
+   * @param description 이벤트 설명
+   * @param startAt 이벤트 시작 시각
+   * @param endAt 이벤트 종료 시각
+   * @param status 이벤트 상태
+   * @return 복원된 {@link Event}
+   */
+  public static Event reconstitute(
+      Long id,
+      String title,
+      String description,
+      ZonedDateTime startAt,
+      ZonedDateTime endAt,
+      EventStatus status) {
+    return new Event(id, title, description, startAt, endAt, status);
+  }
+
+  /** 이벤트 ID. 아직 저장 전이면 null 일 수 있다. */
+  public Long getId() {
+    return id;
   }
 
   /** 이벤트 제목. */
