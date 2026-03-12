@@ -18,6 +18,14 @@
 
 ---
 
+## 식별자(ID) 전략
+
+- **계획**: 엔티티 식별자는 **Snowflake 계열** 애플리케이션 생성 ID 사용을 권장한다.
+- **이유**: 분산·다중 노드 환경에서 DB IDENTITY만 쓰면 INSERT 직후 ID를 쓰려면 DB 왕복이 필요하고, 버스트 시 시퀀스/IDENTITY 부하가 걸릴 수 있다. Snowflake는 노드별로 시간순 유일 ID를 생성해 DB 부담을 줄이고, 저장 전에 식별자를 확정할 수 있다.
+- **적용 시점**: Phase 2-2(Event 영속성) 또는 그 전에 Outbound Port `IdGenerator` + Snowflake 구현체를 두고, Event/Reservation/Order 등 주요 엔티티에 적용한다. 현재는 DB IDENTITY로 동작 중이며, Snowflake 도입 시 어댑터·엔티티 매핑만 교체하면 된다.
+
+---
+
 ## Phase 2. Event 도메인
 
 모든 도메인의 기반. 공연·경기 등 이벤트 CRUD와 캐싱.
