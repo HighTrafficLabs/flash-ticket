@@ -13,10 +13,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -63,6 +64,17 @@ class GlobalExceptionHandlerTest {
         .andExpect(jsonPath("$.timestamp").exists());
   }
 
+  @Test
+  @DisplayName("미처리 예외는 INTERNAL_ERROR로 매핑된다")
+  void unhandledException_mapsToInternalError() throws Exception {
+    mockMvc
+        .perform(get("/test/unexpected").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isInternalServerError())
+        .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+        .andExpect(jsonPath("$.message").value("Internal error"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
   @RestController
   static class TestController {
     @GetMapping("/test/api-ex")
@@ -78,6 +90,11 @@ class GlobalExceptionHandlerTest {
     @PostMapping("/test/validate")
     String validate(@RequestBody @Valid NameRequest request) {
       return "ok";
+    }
+
+    @GetMapping("/test/unexpected")
+    String unexpected() {
+      throw new RuntimeException("unexpected failure");
     }
 
     record NameRequest(@NotBlank String name) {}
