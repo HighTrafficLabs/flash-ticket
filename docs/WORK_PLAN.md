@@ -13,7 +13,7 @@
 | 1-1 | Spring Boot 프로젝트 초기화 | `build.gradle`, `application.yml`, Java 25 설정, Spotless 포맷터 | `./gradlew bootRun` 성공 |
 | 1-2 | 헥사고날 패키지 구조 생성 | `domain/`, `application/port/{in,out}/`, `application/service/`, `adapter/{in/web,out/persistence,out/redis,out/messaging}/`, `global/` | 빈 패키지 + `package-info.java` |
 | 1-3 | Docker Compose 인프라 구성 | PostgreSQL, Redis, Kafka + Zookeeper 컨테이너 정의 | `docker-compose up -d` 로 로컬 인프라 기동 |
-| 1-4 | 글로벌 설정 및 예외 처리 | 공통 에러 응답 형식, `GlobalExceptionHandler`, 커스텀 예외 베이스 클래스 | `ErrorResponse(code, message, timestamp)` |
+| 1-4 | 글로벌 설정 및 예외 처리 | 공통 에러 응답 형식, `GlobalExceptionHandler`, 커스텀 예외 베이스 클래스 | `ErrorResponse(code, message, timestamp)` — 후속 PR: `ErrorCode`에 HTTP status 매핑 내재화, ArchUnit 도입으로 헥사고날 의존 방향 강제 |
 | 1-5 | Testcontainers 기반 테스트 인프라 | PostgreSQL + Redis Testcontainer 베이스 클래스, 통합 테스트 프로파일 | `@IntegrationTest` 어노테이션 |
 
 ---
