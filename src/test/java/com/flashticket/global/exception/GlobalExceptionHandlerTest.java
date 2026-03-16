@@ -1,0 +1,103 @@
+package com.flashticket.global.exception;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import java.util.NoSuchElementException;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({GlobalExceptionHandler.class, GlobalExceptionHandlerTest.TestController.class})
+class GlobalExceptionHandlerTest {
+
+  @Autowired private MockMvc mockMvc;
+
+  @Test
+  @DisplayName("ApiException은 ErrorResponse(code/message/timestamp)로 매핑된다")
+  void apiException_mapsToErrorResponse() throws Exception {
+    mockMvc
+        .perform(get("/test/api-ex").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+        .andExpect(jsonPath("$.message").value("bad"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
+  @Test
+  @DisplayName("NoSuchElementException은 NOT_FOUND로 매핑된다")
+  void noSuchElement_mapsToNotFound() throws Exception {
+    mockMvc
+        .perform(get("/test/not-found").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
+  @Test
+  @DisplayName("MethodArgumentNotValidException은 handleValidationException 경로로 INVALID_REQUEST 매핑된다")
+  void validationFailure_mapsToInvalidRequest() throws Exception {
+    mockMvc
+        .perform(
+            post("/test/validate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \" \"}")
+                .accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+        .andExpect(jsonPath("$.message").value("name: must not be blank"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
+  @Test
+  @DisplayName("미처리 예외는 INTERNAL_ERROR로 매핑된다")
+  void unhandledException_mapsToInternalError() throws Exception {
+    mockMvc
+        .perform(get("/test/unexpected").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isInternalServerError())
+        .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+        .andExpect(jsonPath("$.message").value("Internal error"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
+  @RestController
+  static class TestController {
+    @GetMapping("/test/api-ex")
+    String apiEx() {
+      throw new ApiException(ErrorCode.INVALID_REQUEST, "bad");
+    }
+
+    @GetMapping("/test/not-found")
+    String notFound() {
+      throw new NoSuchElementException("missing");
+    }
+
+    @PostMapping("/test/validate")
+    String validate(@RequestBody @Valid NameRequest request) {
+      return "ok";
+    }
+
+    @GetMapping("/test/unexpected")
+    String unexpected() {
+      throw new RuntimeException("unexpected failure");
+    }
+
+    record NameRequest(@NotBlank String name) {}
+  }
+}
+
