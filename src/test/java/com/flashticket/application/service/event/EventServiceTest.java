@@ -1,10 +1,16 @@
 package com.flashticket.application.service.event;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+
 import com.flashticket.application.port.in.event.CreateEventUseCase.CreateEventCommand;
 import com.flashticket.application.port.out.event.EventRepositoryPort;
 import com.flashticket.domain.event.Event;
 import com.flashticket.domain.event.EventStatus;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,10 +18,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 /**
  * {@link EventService} 유즈케이스 구현 테스트.
@@ -42,8 +48,7 @@ class EventServiceTest {
     CreateEventCommand command =
         new CreateEventCommand("콘서트", "설명", startAt, endAt, EventStatus.PUBLISHED);
 
-    Event saved =
-        Event.create("콘서트", "설명", startAt, endAt, EventStatus.PUBLISHED);
+    Event saved = Event.create("콘서트", "설명", startAt, endAt, EventStatus.PUBLISHED);
     given(eventRepositoryPort.save(org.mockito.ArgumentMatchers.any(Event.class)))
         .willReturn(saved);
 
@@ -80,5 +85,25 @@ class EventServiceTest {
         .isInstanceOf(NoSuchElementException.class)
         .hasMessageContaining("99");
   }
-}
 
+  @Test
+  @DisplayName("이벤트 목록을 페이지 단위로 조회하면 리포지토리에 위임한다")
+  void listEvents_delegatesToRepository() {
+    Event event =
+        Event.create(
+            "콘서트",
+            "설명",
+            ZonedDateTime.now().plusDays(1),
+            ZonedDateTime.now().plusDays(1).plusHours(2),
+            EventStatus.PUBLISHED);
+    Pageable pageable = PageRequest.of(0, 20);
+    Page<Event> page = new PageImpl<>(List.of(event), pageable, 1);
+    given(eventRepositoryPort.findAll(pageable)).willReturn(page);
+
+    Page<Event> result = eventService.listEvents(pageable);
+
+    assertThat(result.getContent()).hasSize(1);
+    assertThat(result.getContent().get(0).getTitle()).isEqualTo("콘서트");
+    then(eventRepositoryPort).should().findAll(pageable);
+  }
+}
