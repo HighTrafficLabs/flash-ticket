@@ -10,4 +10,3 @@ public enum ErrorCode {
   NOT_FOUND,
   INTERNAL_ERROR
 }
-

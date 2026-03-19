@@ -41,6 +41,12 @@ public class GlobalExceptionHandler {
         .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, detail));
   }
 
+  @ExceptionHandler(IllegalArgumentException.class)
+  public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException e) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, e.getMessage()));
+  }
+
   @ExceptionHandler(NoSuchElementException.class)
   public ResponseEntity<ErrorResponse> handleNotFound(NoSuchElementException e) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -54,4 +60,3 @@ public class GlobalExceptionHandler {
         .body(ErrorResponse.of(ErrorCode.INTERNAL_ERROR, "Internal error"));
   }
 }
-

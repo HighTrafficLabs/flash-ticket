@@ -27,4 +27,3 @@ public interface CreateEventUseCase {
       ZonedDateTime endAt,
       EventStatus status) {}
 }
-

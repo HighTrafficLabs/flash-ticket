@@ -19,8 +19,7 @@ import java.time.ZonedDateTime;
 @Table(name = "events")
 public class EventJpaEntity {
 
-  @Id
-  private Long id;
+  @Id private Long id;
 
   @Column(nullable = false)
   private String title;

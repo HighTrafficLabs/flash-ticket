@@ -1,25 +1,25 @@
 package com.flashticket.global.exception;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.NoSuchElementException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.web.servlet.MockMvc;
-
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -50,7 +50,8 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  @DisplayName("MethodArgumentNotValidException은 handleValidationException 경로로 INVALID_REQUEST 매핑된다")
+  @DisplayName(
+      "MethodArgumentNotValidException은 handleValidationException 경로로 INVALID_REQUEST 매핑된다")
   void validationFailure_mapsToInvalidRequest() throws Exception {
     mockMvc
         .perform(
@@ -72,6 +73,17 @@ class GlobalExceptionHandlerTest {
         .andExpect(status().isInternalServerError())
         .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
         .andExpect(jsonPath("$.message").value("Internal error"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
+  @Test
+  @DisplayName("IllegalArgumentException은 INVALID_REQUEST(400)로 매핑된다")
+  void illegalArgument_mapsToInvalidRequest() throws Exception {
+    mockMvc
+        .perform(get("/test/illegal-arg").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+        .andExpect(jsonPath("$.message").value("endAt must be after startAt"))
         .andExpect(jsonPath("$.timestamp").exists());
   }
 
@@ -97,7 +109,11 @@ class GlobalExceptionHandlerTest {
       throw new RuntimeException("unexpected failure");
     }
 
+    @GetMapping("/test/illegal-arg")
+    String illegalArg() {
+      throw new IllegalArgumentException("endAt must be after startAt");
+    }
+
     record NameRequest(@NotBlank String name) {}
   }
 }
-

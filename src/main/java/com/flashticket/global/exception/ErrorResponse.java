@@ -15,4 +15,3 @@ public record ErrorResponse(String code, String message, Instant timestamp) {
     return new ErrorResponse(code.name(), message, Instant.now());
   }
 }
-
