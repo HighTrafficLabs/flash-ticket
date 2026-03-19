@@ -140,7 +140,7 @@ class EventControllerTest {
     Event event1 = Event.reconstitute(1L, "콘서트A", "설명A", startAt, endAt, EventStatus.PUBLISHED);
     Event event2 = Event.reconstitute(2L, "콘서트B", "설명B", startAt, endAt, EventStatus.DRAFT);
     PageImpl<Event> page = new PageImpl<>(List.of(event1, event2), PageRequest.of(0, 20), 2);
-    given(listEventsUseCase.listEvents(PageRequest.of(0, 20))).willReturn(page);
+    given(listEventsUseCase.listEvents(org.mockito.ArgumentMatchers.any())).willReturn(page);
 
     mockMvc
         .perform(
@@ -155,5 +155,55 @@ class EventControllerTest {
         .andExpect(jsonPath("$.content[1].title").value("콘서트B"))
         .andExpect(jsonPath("$.totalElements").value(2))
         .andExpect(jsonPath("$.totalPages").value(1));
+  }
+
+  @Test
+  @DisplayName("GET /api/v1/events 는 size가 100을 초과하면 400을 반환한다")
+  void listEvents_whenSizeExceedsMax_returnsBadRequest() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/v1/events")
+                .param("page", "0")
+                .param("size", "101")
+                .accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+  }
+
+  @Test
+  @DisplayName("GET /api/v1/events 는 page가 음수이면 400을 반환한다")
+  void listEvents_whenPageNegative_returnsBadRequest() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/v1/events")
+                .param("page", "-1")
+                .param("size", "20")
+                .accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+  }
+
+  @Test
+  @DisplayName("POST /api/v1/events 는 제목이 200자를 초과하면 400을 반환한다")
+  void createEvent_whenTitleTooLong_returnsBadRequest() throws Exception {
+    String longTitle = "A".repeat(201);
+    mockMvc
+        .perform(
+            post("/api/v1/events")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "title": "%s",
+                      "description": "설명",
+                      "startAt": "2030-01-01T10:00:00Z",
+                      "endAt": "2030-01-01T12:00:00Z",
+                      "status": "PUBLISHED"
+                    }
+                    """
+                        .formatted(longTitle)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
   }
 }

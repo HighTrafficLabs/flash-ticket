@@ -65,9 +65,17 @@ public class EventController {
     return ResponseEntity.ok(EventResponse.from(event));
   }
 
+  private static final int MAX_PAGE_SIZE = 100;
+
   @GetMapping
   public ResponseEntity<Page<EventResponse>> listEvents(
       @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+    if (page < 0) {
+      throw new IllegalArgumentException("page must be >= 0");
+    }
+    if (size < 1 || size > MAX_PAGE_SIZE) {
+      throw new IllegalArgumentException("size must be between 1 and " + MAX_PAGE_SIZE);
+    }
     Page<EventResponse> events =
         listEventsUseCase.listEvents(PageRequest.of(page, size)).map(EventResponse::from);
     return ResponseEntity.ok(events);
