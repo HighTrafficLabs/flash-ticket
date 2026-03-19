@@ -76,6 +76,17 @@ class GlobalExceptionHandlerTest {
         .andExpect(jsonPath("$.timestamp").exists());
   }
 
+  @Test
+  @DisplayName("IllegalArgumentException은 INVALID_REQUEST(400)로 매핑된다")
+  void illegalArgument_mapsToInvalidRequest() throws Exception {
+    mockMvc
+        .perform(get("/test/illegal-arg").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+        .andExpect(jsonPath("$.message").value("endAt must be after startAt"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
   @RestController
   static class TestController {
     @GetMapping("/test/api-ex")
@@ -96,6 +107,11 @@ class GlobalExceptionHandlerTest {
     @GetMapping("/test/unexpected")
     String unexpected() {
       throw new RuntimeException("unexpected failure");
+    }
+
+    @GetMapping("/test/illegal-arg")
+    String illegalArg() {
+      throw new IllegalArgumentException("endAt must be after startAt");
     }
 
     record NameRequest(@NotBlank String name) {}
