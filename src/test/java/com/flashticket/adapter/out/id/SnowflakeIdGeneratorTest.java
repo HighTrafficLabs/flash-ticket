@@ -1,16 +1,15 @@
 package com.flashticket.adapter.out.id;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * {@link SnowflakeIdGenerator} 유일성·순서·워커ID 검증.
- */
+/** {@link SnowflakeIdGenerator} 유일성·순서·워커ID 검증. */
 class SnowflakeIdGeneratorTest {
 
   @Test
@@ -18,7 +17,10 @@ class SnowflakeIdGeneratorTest {
   void nextId_returnsUniquePositiveIds() {
     SnowflakeIdGenerator generator = new SnowflakeIdGenerator(0);
     Set<Long> ids =
-        LongStream.range(0, 10_000).map(i -> generator.nextId()).boxed().collect(Collectors.toSet());
+        LongStream.range(0, 10_000)
+            .map(i -> generator.nextId())
+            .boxed()
+            .collect(Collectors.toSet());
     assertThat(ids).hasSize(10_000);
     assertThat(ids).allMatch(id -> id > 0);
   }

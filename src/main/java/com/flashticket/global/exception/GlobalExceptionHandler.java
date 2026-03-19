@@ -54,4 +54,3 @@ public class GlobalExceptionHandler {
         .body(ErrorResponse.of(ErrorCode.INTERNAL_ERROR, "Internal error"));
   }
 }
-

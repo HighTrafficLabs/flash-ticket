@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component;
 /**
  * Snowflake 스타일 64비트 유일 ID 생성기.
  *
- * <p>1bit 미사용 + 41bit 타임스탬프(ms) + 10bit 워커ID + 12bit 시퀀스. 분산 환경에서 워커ID만 다르게
- * 주면 노드 간 충돌 없이 시간순 정렬 가능한 ID를 생성한다.
+ * <p>1bit 미사용 + 41bit 타임스탬프(ms) + 10bit 워커ID + 12bit 시퀀스. 분산 환경에서 워커ID만 다르게 주면 노드 간 충돌 없이 시간순 정렬
+ * 가능한 ID를 생성한다.
  */
 @Component
 public class SnowflakeIdGenerator implements IdGeneratorPort {
@@ -31,8 +31,7 @@ public class SnowflakeIdGenerator implements IdGeneratorPort {
    *
    * @param workerId 워커/노드 식별자 (0–1023)
    */
-  public SnowflakeIdGenerator(
-      @Value("${app.id-generator.worker-id:0}") long workerId) {
+  public SnowflakeIdGenerator(@Value("${app.id-generator.worker-id:0}") long workerId) {
     if (workerId < 0 || workerId > WORKER_MASK) {
       throw new IllegalArgumentException("workerId must be in [0, " + WORKER_MASK + "]");
     }

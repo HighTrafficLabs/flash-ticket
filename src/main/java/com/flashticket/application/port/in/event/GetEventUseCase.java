@@ -18,4 +18,3 @@ public interface GetEventUseCase {
    */
   Event getEvent(Long eventId);
 }
-
