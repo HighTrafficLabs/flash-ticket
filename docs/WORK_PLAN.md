@@ -56,9 +56,9 @@
 
 ---
 
-## Phase 3. Inventory 도메인
+## Phase 3. Inventory 도메인 `L1: Oversell 방어`
 
-이벤트에 종속된 좌석/티켓 재고. 동시성 제어가 핵심.
+이벤트에 종속된 좌석/티켓 재고. 동시성 제어가 핵심. Redis DECR 원자 연산으로 DB 락 없이 재고 초과 판매를 차단한다.
 
 | # | PR | 내용 | 비고 |
 |---|-----|------|------|
@@ -70,9 +70,9 @@
 
 ---
 
-## Phase 4. Queue 도메인
+## Phase 4. Queue 도메인 `L0: Queue 방어`
 
-오픈 시점 트래픽을 흡수하는 Redis 기반 대기열.
+오픈 시점 트래픽을 흡수하는 Redis 기반 대기열. 동시 처리량을 N명씩 조절하여 DB 부하를 예측 가능하게 만든다.
 
 | # | PR | 내용 | 비고 |
 |---|-----|------|------|
@@ -84,9 +84,9 @@
 
 ---
 
-## Phase 5. Reservation 도메인
+## Phase 5. Reservation 도메인 `L2: Duplicate 방어` `L3: Idempotency 방어`
 
-대기열 통과 후 임시 예매 홀드. TTL 기반 자동 만료.
+대기열 통과 후 임시 예매 홀드. TTL 기반 자동 만료. DB Unique Constraint로 1인 1매를 보장하고, Redis SETNX 멱등키로 중복 요청을 흡수한다.
 
 | # | PR | 내용 | 비고 |
 |---|-----|------|------|
@@ -128,9 +128,9 @@
 
 ---
 
-## Phase 8. Kafka 비동기 처리
+## Phase 8. Kafka 비동기 처리 `L4: Async 분리 방어`
 
-비핵심 후처리를 이벤트 드리븐으로 분리.
+비핵심 후처리를 이벤트 드리븐으로 분리. 알림/로그 등 후처리 장애가 메인 예매 플로우에 영향을 주지 않도록 격리한다.
 
 | # | PR | 내용 | 비고 |
 |---|-----|------|------|
@@ -167,6 +167,28 @@
 
 ---
 
+## 레이어 방어 전략 (Layered Defense Strategy)
+
+각 Phase가 담당하는 방어 레이어를 명시한다. 단일 레이어가 아닌 다층 방어로 정합성을 보장한다.
+
+```
+Request (수만 건 동시)
+    ↓
+  L0  Queue 방어 ─────────── Phase 4 (Redis Sorted Set, 트래픽 조절)
+    ↓
+  L1  Oversell 방어 ──────── Phase 3 (Redis DECR, 재고 초과 차단)
+    ↓
+  L2  Duplicate 방어 ─────── Phase 5 (DB Unique Constraint, 1인 1매)
+    ↓
+  L3  Idempotency 방어 ───── Phase 5 (Redis SETNX, 중복 요청 흡수)
+    ↓
+  L4  Async 분리 방어 ────── Phase 8 (Kafka, 후처리 장애 격리)
+    ↓
+Response
+```
+
+---
+
 ## 도메인 의존 관계
 
 ```
@@ -174,21 +196,21 @@ Phase 1  프로젝트 스켈레톤
    │
 Phase 2  Event ──────────────────────┐
    │                                 │
-Phase 3  Inventory (Event에 종속) ───┤
+Phase 3  Inventory [L1] ────────────┤
    │                                 │
-Phase 4  Queue (Event에 종속) ───────┤
+Phase 4  Queue [L0] ────────────────┤
    │                                 │
-Phase 5  Reservation (Queue + Inventory 필요)
+Phase 5  Reservation [L2, L3] (Queue + Inventory 필요)
    │
 Phase 6  Order (Reservation 필요)
    │
 Phase 7  Payment (Order 필요)
    │
-Phase 8  Kafka (전 도메인 이벤트 발행)
+Phase 8  Kafka [L4] (전 도메인 이벤트 발행)
    │
 Phase 9  Observability (전체 적용)
    │
-Phase 10 성능 강화 (전체 적용)
+Phase 10 성능 강화 + k6 부하 테스트 (전체 검증)
 ```
 
 > Phase 2, 3, 4는 서로 독립적이므로 병렬 진행 가능.
@@ -197,16 +219,16 @@ Phase 10 성능 강화 (전체 적용)
 
 ## 요약
 
-| Phase | PR 수 | 핵심 |
-|-------|--------|------|
-| 1. 스켈레톤 | 5 | 빌드·실행·테스트 기반 |
-| 2. Event | 6 | 기반 도메인 + 캐싱 |
-| 3. Inventory | 5 | 재고 + 동시성 제어 |
-| 4. Queue | 5 | 대기열 + 트래픽 흡수 |
-| 5. Reservation | 7 | 임시 홀드 + 멱등성 |
-| 6. Order | 5 | 주문 확정 |
-| 7. Payment | 5 | 결제 + 상태 머신 |
-| 8. Kafka | 4 | 비동기 후처리 |
-| 9. Observability | 4 | 모니터링·추적 |
-| 10. 성능 강화 | 4 | 부하 대응 |
-| **합계** | **50** | |
+| Phase | PR 수 | 핵심 | 방어 레이어 |
+|-------|--------|------|------------|
+| 1. 스켈레톤 | 5 | 빌드·실행·테스트 기반 | - |
+| 2. Event | 6 | 기반 도메인 + 캐싱 | - |
+| 3. Inventory | 5 | 재고 + 동시성 제어 | **L1: Oversell** |
+| 4. Queue | 5 | 대기열 + 트래픽 흡수 | **L0: Queue** |
+| 5. Reservation | 7 | 임시 홀드 + 멱등성 | **L2: Duplicate, L3: Idempotency** |
+| 6. Order | 5 | 주문 확정 | - |
+| 7. Payment | 5 | 결제 + 상태 머신 | - |
+| 8. Kafka | 4 | 비동기 후처리 | **L4: Async** |
+| 9. Observability | 4 | 모니터링·추적 | - |
+| 10. 성능 강화 | 4 | 부하 대응 + k6 검증 | 전체 레이어 검증 |
+| **합계** | **50** | | |
