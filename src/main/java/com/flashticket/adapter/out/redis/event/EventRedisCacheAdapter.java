@@ -5,6 +5,7 @@ import com.flashticket.domain.event.Event;
 import com.flashticket.domain.event.EventStatus;
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -65,19 +66,22 @@ public class EventRedisCacheAdapter implements EventCachePort {
   }
 
   private Map<String, String> toHash(Event event) {
-    return Map.of(
-        "title", event.getTitle(),
-        "description", event.getDescription() != null ? event.getDescription() : "",
-        "startAt", event.getStartAt().toString(),
-        "endAt", event.getEndAt().toString(),
-        "status", event.getStatus().name());
+    Map<String, String> hash = new HashMap<>();
+    hash.put("title", event.getTitle());
+    hash.put("startAt", event.getStartAt().toString());
+    hash.put("endAt", event.getEndAt().toString());
+    hash.put("status", event.getStatus().name());
+    if (event.getDescription() != null) {
+      hash.put("description", event.getDescription());
+    }
+    return hash;
   }
 
   private Event fromHash(Long id, Map<Object, Object> hash) {
     return Event.reconstitute(
         id,
         (String) hash.get("title"),
-        (String) hash.get("description"),
+        (String) hash.getOrDefault("description", null),
         ZonedDateTime.parse((String) hash.get("startAt")),
         ZonedDateTime.parse((String) hash.get("endAt")),
         EventStatus.valueOf((String) hash.get("status")));
