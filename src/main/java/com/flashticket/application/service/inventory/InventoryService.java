@@ -30,6 +30,7 @@ public class InventoryService
   }
 
   @Override
+  @Transactional
   public Inventory createInventory(CreateInventoryCommand command) {
     inventoryRepositoryPort
         .findByEventIdAndSeatCategory(command.eventId(), command.seatCategory())
