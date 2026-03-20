@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
 import com.flashticket.application.port.in.event.CreateEventUseCase.CreateEventCommand;
+import com.flashticket.application.port.out.event.EventCachePort;
 import com.flashticket.application.port.out.event.EventRepositoryPort;
 import com.flashticket.domain.event.Event;
 import com.flashticket.domain.event.EventStatus;
@@ -32,12 +33,14 @@ class EventServiceTest {
 
   @Mock private EventRepositoryPort eventRepositoryPort;
 
+  @Mock private EventCachePort eventCachePort;
+
   private EventService eventService;
 
   @BeforeEach
   void setUp() {
     MockitoAnnotations.openMocks(this);
-    eventService = new EventService(eventRepositoryPort);
+    eventService = new EventService(eventRepositoryPort, eventCachePort);
   }
 
   @Test
@@ -60,25 +63,48 @@ class EventServiceTest {
   }
 
   @Test
-  @DisplayName("이벤트 ID로 조회 시 존재하면 반환한다")
-  void getEvent_whenExists_returnsEvent() {
-    Event event =
-        Event.create(
+  @DisplayName("이벤트 조회 시 캐시 히트이면 DB를 조회하지 않는다")
+  void getEvent_whenCacheHit_skipsDb() {
+    Event cached =
+        Event.reconstitute(
+            1L,
             "콘서트",
             "설명",
             ZonedDateTime.now().plusDays(1),
             ZonedDateTime.now().plusDays(1).plusHours(2),
             EventStatus.PUBLISHED);
-    given(eventRepositoryPort.findById(1L)).willReturn(Optional.of(event));
+    given(eventCachePort.findById(1L)).willReturn(Optional.of(cached));
 
     Event result = eventService.getEvent(1L);
 
-    assertThat(result).isSameAs(event);
+    assertThat(result).isSameAs(cached);
+    then(eventRepositoryPort).shouldHaveNoInteractions();
   }
 
   @Test
-  @DisplayName("이벤트 ID로 조회 시 존재하지 않으면 NoSuchElementException을 던진다")
+  @DisplayName("이벤트 조회 시 캐시 미스이면 DB 조회 후 캐시에 저장한다")
+  void getEvent_whenCacheMiss_fetchesDbAndPopulatesCache() {
+    Event dbEvent =
+        Event.reconstitute(
+            1L,
+            "콘서트",
+            "설명",
+            ZonedDateTime.now().plusDays(1),
+            ZonedDateTime.now().plusDays(1).plusHours(2),
+            EventStatus.PUBLISHED);
+    given(eventCachePort.findById(1L)).willReturn(Optional.empty());
+    given(eventRepositoryPort.findById(1L)).willReturn(Optional.of(dbEvent));
+
+    Event result = eventService.getEvent(1L);
+
+    assertThat(result).isSameAs(dbEvent);
+    then(eventCachePort).should().put(dbEvent);
+  }
+
+  @Test
+  @DisplayName("이벤트 ID로 조회 시 캐시·DB 모두 없으면 NoSuchElementException을 던진다")
   void getEvent_whenNotExists_throws() {
+    given(eventCachePort.findById(99L)).willReturn(Optional.empty());
     given(eventRepositoryPort.findById(99L)).willReturn(Optional.empty());
 
     assertThatThrownBy(() -> eventService.getEvent(99L))
