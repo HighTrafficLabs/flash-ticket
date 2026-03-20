@@ -8,5 +8,7 @@ package com.flashticket.global.exception;
 public enum ErrorCode {
   INVALID_REQUEST,
   NOT_FOUND,
-  INTERNAL_ERROR
+  INTERNAL_ERROR,
+  INSUFFICIENT_STOCK,
+  DUPLICATE_INVENTORY
 }
