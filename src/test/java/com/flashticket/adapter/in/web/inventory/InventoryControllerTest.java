@@ -218,6 +218,47 @@ class InventoryControllerTest {
   }
 
   @Test
+  @DisplayName("POST /api/v1/events/{eventId}/inventory 는 DB Unique 제약 위반 시 409를 반환한다")
+  void createInventory_whenDbUniqueViolation_returns409() throws Exception {
+    given(createInventoryUseCase.createInventory(any(CreateInventoryCommand.class)))
+        .willThrow(
+            new org.springframework.dao.DataIntegrityViolationException(
+                "uk_inventories_event_seat"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/events/10/inventory")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"seatCategory": "VIP", "totalQuantity": 100}
+                    """))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("DUPLICATE_INVENTORY"));
+  }
+
+  @Test
+  @DisplayName("POST /api/v1/events/{eventId}/inventory/restore 는 총량 초과 복원 시 400을 반환한다")
+  void restoreStock_whenExceedsTotal_returnsBadRequest() throws Exception {
+    given(restoreStockUseCase.restoreStock(any(RestoreStockCommand.class)))
+        .willThrow(new IllegalStateException("Restored quantity exceeds total"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/events/10/inventory/restore")
+                .param("seatCategory", "VIP")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"quantity": 999}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+  }
+
+  @Test
   @DisplayName("POST /api/v1/events/{eventId}/inventory/restore 는 재고를 복원하고 200 으로 응답한다")
   void restoreStock_restoresAndReturns200() throws Exception {
     Inventory restored = Inventory.reconstitute(1L, 10L, "VIP", new Stock(100, 100));
