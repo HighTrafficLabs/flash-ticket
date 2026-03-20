@@ -45,20 +45,19 @@ class InventoryControllerTest {
   }
 
   @Test
-  @DisplayName("POST /api/v1/inventories 는 재고를 생성하고 201 과 Location 헤더를 반환한다")
+  @DisplayName("POST /api/v1/events/{eventId}/inventory 는 재고를 생성하고 201 과 Location 헤더를 반환한다")
   void createInventory_createsAndReturns201() throws Exception {
     given(createInventoryUseCase.createInventory(any(CreateInventoryCommand.class)))
         .willReturn(sampleInventory());
 
     mockMvc
         .perform(
-            post("/api/v1/inventories")
+            post("/api/v1/events/10/inventory")
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON)
                 .content(
                     """
                     {
-                      "eventId": 10,
                       "seatCategory": "VIP",
                       "totalQuantity": 100
                     }
@@ -73,17 +72,16 @@ class InventoryControllerTest {
   }
 
   @Test
-  @DisplayName("POST /api/v1/inventories 는 seatCategory 가 blank 이면 400 을 반환한다")
+  @DisplayName("POST /api/v1/events/{eventId}/inventory 는 seatCategory 가 blank 이면 400 을 반환한다")
   void createInventory_whenBlankSeatCategory_returnsBadRequest() throws Exception {
     mockMvc
         .perform(
-            post("/api/v1/inventories")
+            post("/api/v1/events/10/inventory")
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON)
                 .content(
                     """
                     {
-                      "eventId": 10,
                       "seatCategory": "  ",
                       "totalQuantity": 100
                     }
@@ -91,6 +89,29 @@ class InventoryControllerTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
         .andExpect(jsonPath("$.message").exists())
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
+  @Test
+  @DisplayName("POST /api/v1/events/{eventId}/inventory 는 중복 재고 생성 시 409 를 반환한다")
+  void createInventory_whenDuplicate_returns409() throws Exception {
+    given(createInventoryUseCase.createInventory(any(CreateInventoryCommand.class)))
+        .willThrow(new ApiException(ErrorCode.DUPLICATE_INVENTORY, "Duplicate inventory"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/events/10/inventory")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "seatCategory": "VIP",
+                      "totalQuantity": 100
+                    }
+                    """))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("DUPLICATE_INVENTORY"))
         .andExpect(jsonPath("$.timestamp").exists());
   }
 
@@ -130,6 +151,14 @@ class InventoryControllerTest {
   }
 
   @Test
+  @DisplayName("GET /api/v1/events/{eventId}/inventory 는 seatCategory 파라미터 누락 시 400 을 반환한다")
+  void getInventory_whenMissingSeatCategory_returnsBadRequest() throws Exception {
+    mockMvc
+        .perform(get("/api/v1/events/10/inventory").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
   @DisplayName("POST /api/v1/events/{eventId}/inventory/deduct 는 재고를 차감하고 200 으로 응답한다")
   void deductStock_deductsAndReturns200() throws Exception {
     Inventory deducted = Inventory.reconstitute(1L, 10L, "VIP", new Stock(100, 90));
@@ -147,6 +176,24 @@ class InventoryControllerTest {
                     """))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.remainingQuantity").value(90));
+  }
+
+  @Test
+  @DisplayName("POST /api/v1/events/{eventId}/inventory/deduct 는 quantity=0 이면 400 을 반환한다")
+  void deductStock_whenQuantityZero_returnsBadRequest() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/events/10/inventory/deduct")
+                .param("seatCategory", "VIP")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"quantity": 0}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+        .andExpect(jsonPath("$.timestamp").exists());
   }
 
   @Test
