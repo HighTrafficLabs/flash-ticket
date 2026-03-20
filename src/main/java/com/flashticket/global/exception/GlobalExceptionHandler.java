@@ -24,6 +24,8 @@ public class GlobalExceptionHandler {
           case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
           case NOT_FOUND -> HttpStatus.NOT_FOUND;
           case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
+          case INSUFFICIENT_STOCK -> HttpStatus.CONFLICT;
+          case DUPLICATE_INVENTORY -> HttpStatus.CONFLICT;
         };
     return ResponseEntity.status(status).body(ErrorResponse.of(e.getErrorCode(), e.getMessage()));
   }
