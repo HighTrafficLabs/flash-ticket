@@ -106,6 +106,9 @@ public class QueueRedisAdapter implements QueueRepositoryPort {
    * {@inheritDoc}
    *
    * <p>{@code ZPOPMIN}으로 score(enteredAt) 기준 오름차순 상위 N개를 원자적으로 꺼낸다.
+   *
+   * <p><b>주의:</b> 이 메서드는 단일 인스턴스 스케줄러에서 호출되어야 한다. 여러 인스턴스가 동시에 호출하면 {@code ZPOPMIN} 자체는 원자적이지만 중복
+   * 통과 처리가 발생할 수 있다. 분산 환경에서는 ShedLock 등으로 스케줄러를 단일 인스턴스로 제한하거나 Lua 스크립트로 원자적 처리가 필요하다.
    */
   @Override
   public List<QueueEntry> pollTopN(Long eventId, int count) {
