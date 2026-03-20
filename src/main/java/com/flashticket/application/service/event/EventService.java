@@ -3,6 +3,7 @@ package com.flashticket.application.service.event;
 import com.flashticket.application.port.in.event.CreateEventUseCase;
 import com.flashticket.application.port.in.event.GetEventUseCase;
 import com.flashticket.application.port.in.event.ListEventsUseCase;
+import com.flashticket.application.port.out.event.EventCachePort;
 import com.flashticket.application.port.out.event.EventRepositoryPort;
 import com.flashticket.domain.event.Event;
 import java.util.NoSuchElementException;
@@ -19,9 +20,11 @@ import org.springframework.stereotype.Service;
 public class EventService implements CreateEventUseCase, GetEventUseCase, ListEventsUseCase {
 
   private final EventRepositoryPort eventRepositoryPort;
+  private final EventCachePort eventCachePort;
 
-  public EventService(EventRepositoryPort eventRepositoryPort) {
+  public EventService(EventRepositoryPort eventRepositoryPort, EventCachePort eventCachePort) {
     this.eventRepositoryPort = eventRepositoryPort;
+    this.eventCachePort = eventCachePort;
   }
 
   @Override
@@ -38,9 +41,17 @@ public class EventService implements CreateEventUseCase, GetEventUseCase, ListEv
 
   @Override
   public Event getEvent(Long eventId) {
-    return eventRepositoryPort
+    return eventCachePort
         .findById(eventId)
-        .orElseThrow(() -> new NoSuchElementException("Event not found: " + eventId));
+        .orElseGet(
+            () -> {
+              Event event =
+                  eventRepositoryPort
+                      .findById(eventId)
+                      .orElseThrow(() -> new NoSuchElementException("Event not found: " + eventId));
+              eventCachePort.put(event);
+              return event;
+            });
   }
 
   @Override

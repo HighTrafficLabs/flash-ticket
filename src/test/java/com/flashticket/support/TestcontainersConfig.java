@@ -1,5 +1,6 @@
 package com.flashticket.support;
 
+import com.redis.testcontainers.RedisContainer;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
@@ -17,5 +18,11 @@ public class TestcontainersConfig {
   @ServiceConnection
   PostgreSQLContainer<?> postgresContainer() {
     return new PostgreSQLContainer<>("postgres:16-alpine");
+  }
+
+  @Bean
+  @ServiceConnection
+  RedisContainer redisContainer() {
+    return new RedisContainer("redis:7-alpine");
   }
 }
