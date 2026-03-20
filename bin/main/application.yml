@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: flash-ticket
+
+server:
+  port: 8080
+
+# Snowflake 스타일 ID 생성 (분산 시 노드별로 0–1023 구분)
+app:
+  id-generator:
+    worker-id: 0

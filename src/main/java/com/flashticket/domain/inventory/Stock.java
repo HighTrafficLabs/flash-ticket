@@ -20,6 +20,16 @@ public record Stock(int totalQuantity, int remainingQuantity) {
   }
 
   /**
+   * 총량과 동일한 잔여량으로 초기화한다.
+   *
+   * @param totalQuantity 총 수량
+   * @return 초기화된 Stock
+   */
+  public static Stock initialize(int totalQuantity) {
+    return new Stock(totalQuantity, totalQuantity);
+  }
+
+  /**
    * 요청 수량만큼 차감 가능한지 확인한다.
    *
    * @param quantity 차감 요청 수량
@@ -41,8 +51,8 @@ public record Stock(int totalQuantity, int remainingQuantity) {
       throw new IllegalArgumentException("deduct quantity must be positive");
     }
     if (!hasAvailable(quantity)) {
-      throw new IllegalArgumentException(
-          "insufficient stock: requested=" + quantity + ", remaining=" + remainingQuantity);
+      throw new IllegalStateException(
+          "Insufficient stock: requested=" + quantity + ", remaining=" + remainingQuantity);
     }
     return new Stock(totalQuantity, remainingQuantity - quantity);
   }
@@ -59,11 +69,9 @@ public record Stock(int totalQuantity, int remainingQuantity) {
       throw new IllegalArgumentException("restore quantity must be positive");
     }
     if (remainingQuantity + quantity > totalQuantity) {
-      throw new IllegalArgumentException(
-          "cannot restore beyond total: remaining="
-              + remainingQuantity
-              + ", quantity="
-              + quantity
+      throw new IllegalStateException(
+          "Restored quantity exceeds total: restored="
+              + (remainingQuantity + quantity)
               + ", total="
               + totalQuantity);
     }
