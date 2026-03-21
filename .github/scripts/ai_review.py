@@ -80,15 +80,20 @@ PR diff:
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
     }
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
     )
 
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        result = json.loads(resp.read())
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            result = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        error_body = e.read().decode()
+        print(f"[Gemini API error] {e.code}: {error_body}")
+        raise
 
     text = result["candidates"][0]["content"]["parts"][0]["text"]
     print(f"[Gemini raw response]\n{text}\n")
