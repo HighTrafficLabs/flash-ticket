@@ -201,8 +201,7 @@ public class QueueRedisAdapter implements QueueRepositoryPort {
     try {
       return Boolean.TRUE.equals(redisTemplate.hasKey(buildEligibleKey(eventId, userId)));
     } catch (Exception e) {
-      log.warn(
-          "Redis isEligible failed for event {} user {}: {}", eventId, userId, e.getMessage());
+      log.warn("Redis isEligible failed for event {} user {}: {}", eventId, userId, e.getMessage());
       return false;
     }
   }

@@ -3,8 +3,8 @@ package com.flashticket.global.exception;
 /**
  * 공통 에러 코드.
  *
- * <p>외부 응답은 {@code code} 필드로 식별하고, HTTP 상태는 {@link GlobalExceptionHandler}의 매핑을 따른다.
- * {@code message}는 디버깅·표시용이며 클라이언트 로직에 과도하게 의존하지 않는 것이 좋다.
+ * <p>외부 응답은 {@code code} 필드로 식별하고, HTTP 상태는 {@link GlobalExceptionHandler}의 매핑을 따른다. {@code
+ * message}는 디버깅·표시용이며 클라이언트 로직에 과도하게 의존하지 않는 것이 좋다.
  */
 public enum ErrorCode {
   /** 요청 본문·파라미터·도메인 규칙 위반 등 클라이언트가 수정할 수 있는 입력 오류. */
