@@ -1,0 +1,76 @@
+name: AI Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate App Token
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Get PR diff
+        id: diff
+        run: |
+          git diff origin/${{ github.base_ref }}...HEAD > pr.diff
+          DIFF_SIZE=$(wc -c < pr.diff)
+          echo "diff_size=$DIFF_SIZE" >> $GITHUB_OUTPUT
+          echo "Diff size: ${DIFF_SIZE} bytes"
+
+      - name: Request Gemini review
+        if: steps.diff.outputs.diff_size != '0'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          DIFF=$(head -c 15000 pr.diff)
+
+          jq -n \
+            --arg diff "$DIFF" \
+            '{
+              "system_instruction": {
+                "parts": [{
+                  "text": "You are an expert code reviewer for a high-traffic ticketing platform.\n\nTech stack: Spring Boot 4.0, Java 25, Gradle, PostgreSQL, Redis, Kafka.\nArchitecture: Hexagonal (Ports & Adapters) — domain layer must be pure Java with no framework annotations or infrastructure imports.\n\nReview checklist:\n- Hexagonal architecture compliance (adapters depend on ports, not the reverse)\n- Domain layer purity (no Spring/JPA annotations in domain classes)\n- Concurrency safety (race conditions, duplicate reservation/order creation, inventory oversell)\n- Performance (N+1 queries, missing pagination, repeated downstream calls in loops)\n- Redis usage correctness (atomic operations, key naming, TTL)\n- Transaction scope (keep critical transaction scope minimal)\n- Test coverage for critical and concurrency-sensitive flows\n- Security (input validation, SQL injection, etc.)\n\nWrite your review in Korean using exactly these sections:\n## 요약\n## 🔴 주요 이슈\n## 🟡 개선 제안\n## 🟢 잘된 점\n\nBe concise and actionable. Skip sections that have nothing to report."
+                }]
+              },
+              "contents": [{
+                "parts": [{
+                  "text": ("다음 PR diff를 리뷰해줘:\n\n```diff\n" + $diff + "\n```")
+                }]
+              }]
+            }' \
+            | curl -s \
+              "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$GEMINI_API_KEY" \
+              -H "Content-Type: application/json" \
+              -d @- \
+            | jq -r '.candidates[0].content.parts[0].text' > review.md
+
+          echo "--- Review output ---"
+          cat review.md
+
+      - name: Post review comment
+        if: steps.diff.outputs.diff_size != '0'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          {
+            echo "## 🤖 AI 코드 리뷰 (Gemini 2.0 Flash)"
+            echo ""
+            cat review.md
+            echo ""
+            echo "---"
+            echo "> AI 리뷰는 참고용입니다. 최종 판단은 리뷰어가 합니다."
+          } > comment.md
+
+          gh pr comment ${{ github.event.pull_request.number }} \
+            --body-file comment.md \
+            --repo ${{ github.repository }}
