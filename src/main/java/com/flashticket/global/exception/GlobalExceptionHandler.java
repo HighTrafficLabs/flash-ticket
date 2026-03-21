@@ -18,8 +18,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 /**
  * REST API 전역 예외 처리.
  *
- * <p>컨트롤러 밖으로 전파된 예외를 {@link ErrorResponse} 형태로 변환한다. 우선순위는 Spring MVC의 핸들러
- * 매칭 규칙을 따르며, 구체적인 타입이 먼저, {@link #handleUnhandled(Exception)}은 최후의 망이다.
+ * <p>컨트롤러 밖으로 전파된 예외를 {@link ErrorResponse} 형태로 변환한다. 우선순위는 Spring MVC의 핸들러 매칭 규칙을 따르며, 구체적인 타입이
+ * 먼저, {@link #handleUnhandled(Exception)}은 최후의 망이다.
  *
  * <h2>HTTP 상태와 {@link ErrorCode} 매핑 요약</h2>
  *
@@ -27,8 +27,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
  *   <li>{@link ApiException} — {@code errorCode}별로 400 / 404 / 409 / 500 구분
  *   <li>검증 실패·잘못된 인자 — 400 {@link ErrorCode#INVALID_REQUEST}
  *   <li>도메인 불변식 위반 등 {@link IllegalStateException} — 400 {@link ErrorCode#INVALID_REQUEST}
- *   <li>{@link DataIntegrityViolationException} — 409 {@link ErrorCode#DUPLICATE_INVENTORY} (현재는
- *       중복 재고 등에 한정해 사용; 다른 제약 위반 시 메시지 일반화에 유의)
+ *   <li>{@link DataIntegrityViolationException} — 409 {@link ErrorCode#DUPLICATE_INVENTORY} (현재는 중복
+ *       재고 등에 한정해 사용; 다른 제약 위반 시 메시지 일반화에 유의)
  *   <li>미처리 예외 — 500 {@link ErrorCode#INTERNAL_ERROR}
  * </ul>
  */
@@ -47,19 +47,14 @@ public class GlobalExceptionHandler {
     HttpStatus status =
         switch (e.getErrorCode()) {
           case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
-          case NOT_FOUND -> HttpStatus.NOT_FOUND;
+          case NOT_FOUND, NOT_IN_QUEUE -> HttpStatus.NOT_FOUND;
+          case INSUFFICIENT_STOCK, DUPLICATE_INVENTORY, ALREADY_IN_QUEUE -> HttpStatus.CONFLICT;
           case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
-          case INSUFFICIENT_STOCK -> HttpStatus.CONFLICT;
-          case DUPLICATE_INVENTORY -> HttpStatus.CONFLICT;
-          case ALREADY_IN_QUEUE -> HttpStatus.CONFLICT;
-          case NOT_IN_QUEUE -> HttpStatus.NOT_FOUND;
         };
     return ResponseEntity.status(status).body(ErrorResponse.of(e.getErrorCode(), e.getMessage()));
   }
 
-  /**
-   * {@code @Valid}·{@code @RequestBody} 바인딩 후 Bean Validation 실패, 또는 폼 {@link BindException}.
-   */
+  /** {@code @Valid}·{@code @RequestBody} 바인딩 후 Bean Validation 실패, 또는 폼 {@link BindException}. */
   @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
   public ResponseEntity<ErrorResponse> handleValidationException(BindException e) {
     String detail =
@@ -91,8 +86,7 @@ public class GlobalExceptionHandler {
   /**
    * 잘못된 인자(예: 음수 수량). 도메인 팩토리·값 객체에서 흔히 사용.
    *
-   * <p>메시지를 그대로 응답에 실어내므로, 내부 구현 노출이 걱정되면 상위에서 {@link ApiException}으로
-   * 감싼다.
+   * <p>메시지를 그대로 응답에 실어내므로, 내부 구현 노출이 걱정되면 상위에서 {@link ApiException}으로 감싼다.
    */
   @ExceptionHandler(IllegalArgumentException.class)
   public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException e) {
@@ -102,8 +96,7 @@ public class GlobalExceptionHandler {
 
   /**
    * 객체 상태가 연산을 허용하지 않을 때(예: 재고 복원 시 총량 초과). {@link
-   * com.flashticket.domain.inventory.Stock#restore(int)} 등 도메인
-   * 경로에서 발생할 수 있다.
+   * com.flashticket.domain.inventory.Stock#restore(int)} 등 도메인 경로에서 발생할 수 있다.
    */
   @ExceptionHandler(IllegalStateException.class)
   public ResponseEntity<ErrorResponse> handleIllegalState(IllegalStateException e) {
