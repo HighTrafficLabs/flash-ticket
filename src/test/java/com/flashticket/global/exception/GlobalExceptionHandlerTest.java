@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -87,6 +88,28 @@ class GlobalExceptionHandlerTest {
         .andExpect(jsonPath("$.timestamp").exists());
   }
 
+  @Test
+  @DisplayName("IllegalStateException은 INVALID_REQUEST(400)로 매핑된다")
+  void illegalState_mapsToInvalidRequest() throws Exception {
+    mockMvc
+        .perform(get("/test/illegal-state").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+        .andExpect(jsonPath("$.message").value("state conflict"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
+  @Test
+  @DisplayName("DataIntegrityViolationException은 DUPLICATE_INVENTORY(409)로 매핑된다")
+  void dataIntegrityViolation_mapsToDuplicateInventory() throws Exception {
+    mockMvc
+        .perform(get("/test/data-integrity").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("DUPLICATE_INVENTORY"))
+        .andExpect(jsonPath("$.message").value("Duplicate resource"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
   @RestController
   static class TestController {
     @GetMapping("/test/api-ex")
@@ -112,6 +135,16 @@ class GlobalExceptionHandlerTest {
     @GetMapping("/test/illegal-arg")
     String illegalArg() {
       throw new IllegalArgumentException("endAt must be after startAt");
+    }
+
+    @GetMapping("/test/illegal-state")
+    String illegalState() {
+      throw new IllegalStateException("state conflict");
+    }
+
+    @GetMapping("/test/data-integrity")
+    String dataIntegrity() {
+      throw new DataIntegrityViolationException("constraint violation");
     }
 
     record NameRequest(@NotBlank String name) {}

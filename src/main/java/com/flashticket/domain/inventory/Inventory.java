@@ -81,7 +81,8 @@ public class Inventory {
    *
    * @param quantity 복원 수량
    * @return 복원된 {@link Inventory}
-   * @throws IllegalArgumentException 수량이 유효하지 않은 경우
+   * @throws IllegalArgumentException 복원 수량이 0 이하인 경우
+   * @throws IllegalStateException 복원 후 잔여량이 총량을 초과하는 경우 ({@link Stock#restore})
    */
   public Inventory restore(int quantity) {
     return new Inventory(this.id, this.eventId, this.seatCategory, this.stock.restore(quantity));

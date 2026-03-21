@@ -43,6 +43,16 @@ class InventoryTest {
   }
 
   @Test
+  @DisplayName("restore 시 총량을 초과하면 Stock 불변식 위반으로 IllegalStateException이 발생한다")
+  void restore_whenExceedsTotal_throws() {
+    Inventory inventory = Inventory.reconstitute(1L, 100L, "VIP", new Stock(100, 99));
+
+    assertThatThrownBy(() -> inventory.restore(2))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("exceeds total");
+  }
+
+  @Test
   @DisplayName("reconstitute로 저장된 Inventory를 복원한다")
   void reconstitute_restoresFromPersistence() {
     Stock stock = new Stock(500, 300);

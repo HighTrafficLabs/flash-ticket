@@ -23,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -218,12 +219,10 @@ class InventoryControllerTest {
   }
 
   @Test
-  @DisplayName("POST /api/v1/events/{eventId}/inventory 는 DB Unique 제약 위반 시 409를 반환한다")
+  @DisplayName("POST /api/v1/events/{eventId}/inventory 는 DB Unique 제약 위반 시 409 를 반환한다")
   void createInventory_whenDbUniqueViolation_returns409() throws Exception {
     given(createInventoryUseCase.createInventory(any(CreateInventoryCommand.class)))
-        .willThrow(
-            new org.springframework.dao.DataIntegrityViolationException(
-                "uk_inventories_event_seat"));
+        .willThrow(new DataIntegrityViolationException("uk_inventories_event_seat"));
 
     mockMvc
         .perform(
@@ -239,10 +238,13 @@ class InventoryControllerTest {
   }
 
   @Test
-  @DisplayName("POST /api/v1/events/{eventId}/inventory/restore 는 총량 초과 복원 시 400을 반환한다")
+  @DisplayName("POST /api/v1/events/{eventId}/inventory/restore 는 총량 초과 복원 시 400 을 반환한다")
   void restoreStock_whenExceedsTotal_returnsBadRequest() throws Exception {
     given(restoreStockUseCase.restoreStock(any(RestoreStockCommand.class)))
-        .willThrow(new IllegalStateException("Restored quantity exceeds total"));
+        .willThrow(
+            new ApiException(
+                ErrorCode.INVALID_REQUEST,
+                "Restore exceeds total: remaining=90, quantity=50, total=100"));
 
     mockMvc
         .perform(

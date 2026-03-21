@@ -15,12 +15,33 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
-/** 전역 예외 처리기. */
+/**
+ * REST API 전역 예외 처리.
+ *
+ * <p>컨트롤러 밖으로 전파된 예외를 {@link ErrorResponse} 형태로 변환한다. 우선순위는 Spring MVC의 핸들러
+ * 매칭 규칙을 따르며, 구체적인 타입이 먼저, {@link #handleUnhandled(Exception)}은 최후의 망이다.
+ *
+ * <h2>HTTP 상태와 {@link ErrorCode} 매핑 요약</h2>
+ *
+ * <ul>
+ *   <li>{@link ApiException} — {@code errorCode}별로 400 / 404 / 409 / 500 구분
+ *   <li>검증 실패·잘못된 인자 — 400 {@link ErrorCode#INVALID_REQUEST}
+ *   <li>도메인 불변식 위반 등 {@link IllegalStateException} — 400 {@link ErrorCode#INVALID_REQUEST}
+ *   <li>{@link DataIntegrityViolationException} — 409 {@link ErrorCode#DUPLICATE_INVENTORY} (현재는
+ *       중복 재고 등에 한정해 사용; 다른 제약 위반 시 메시지 일반화에 유의)
+ *   <li>미처리 예외 — 500 {@link ErrorCode#INTERNAL_ERROR}
+ * </ul>
+ */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+  /**
+   * 유즈케이스·서비스에서 의도적으로 던진 비즈니스 예외.
+   *
+   * @see ErrorCode
+   */
   @ExceptionHandler(ApiException.class)
   public ResponseEntity<ErrorResponse> handleApiException(ApiException e) {
     HttpStatus status =
@@ -30,10 +51,15 @@ public class GlobalExceptionHandler {
           case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
           case INSUFFICIENT_STOCK -> HttpStatus.CONFLICT;
           case DUPLICATE_INVENTORY -> HttpStatus.CONFLICT;
+          case ALREADY_IN_QUEUE -> HttpStatus.CONFLICT;
+          case NOT_IN_QUEUE -> HttpStatus.NOT_FOUND;
         };
     return ResponseEntity.status(status).body(ErrorResponse.of(e.getErrorCode(), e.getMessage()));
   }
 
+  /**
+   * {@code @Valid}·{@code @RequestBody} 바인딩 후 Bean Validation 실패, 또는 폼 {@link BindException}.
+   */
   @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
   public ResponseEntity<ErrorResponse> handleValidationException(BindException e) {
     String detail =
@@ -47,12 +73,14 @@ public class GlobalExceptionHandler {
         .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, detail));
   }
 
+  /** 컨트롤러 메서드 파라미터·제약({@code @NotBlank} 등) 검증 실패. */
   @ExceptionHandler({HandlerMethodValidationException.class, ConstraintViolationException.class})
   public ResponseEntity<ErrorResponse> handleMethodValidationException(Exception e) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, e.getMessage()));
   }
 
+  /** 필수 쿼리·요청 파라미터 누락. */
   @ExceptionHandler(MissingServletRequestParameterException.class)
   public ResponseEntity<ErrorResponse> handleMissingParam(
       MissingServletRequestParameterException e) {
@@ -60,18 +88,34 @@ public class GlobalExceptionHandler {
         .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, e.getMessage()));
   }
 
+  /**
+   * 잘못된 인자(예: 음수 수량). 도메인 팩토리·값 객체에서 흔히 사용.
+   *
+   * <p>메시지를 그대로 응답에 실어내므로, 내부 구현 노출이 걱정되면 상위에서 {@link ApiException}으로
+   * 감싼다.
+   */
   @ExceptionHandler(IllegalArgumentException.class)
   public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException e) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, e.getMessage()));
   }
 
+  /**
+   * 객체 상태가 연산을 허용하지 않을 때(예: 재고 복원 시 총량 초과). {@link
+   * com.flashticket.domain.inventory.Stock#restore(int)} 등 도메인
+   * 경로에서 발생할 수 있다.
+   */
   @ExceptionHandler(IllegalStateException.class)
   public ResponseEntity<ErrorResponse> handleIllegalState(IllegalStateException e) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, e.getMessage()));
   }
 
+  /**
+   * DB 유니크·FK 등 무결성 위반. 현재는 응답을 {@link ErrorCode#DUPLICATE_INVENTORY}로 통일한다.
+   *
+   * <p>다른 테이블 제약이 늘어나면 코드 세분화·원인 파싱을 검토한다.
+   */
   @ExceptionHandler(DataIntegrityViolationException.class)
   public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
       DataIntegrityViolationException e) {
@@ -80,12 +124,14 @@ public class GlobalExceptionHandler {
         .body(ErrorResponse.of(ErrorCode.DUPLICATE_INVENTORY, "Duplicate resource"));
   }
 
+  /** {@code Optional#get} 등 JDK 관용구와 호환. */
   @ExceptionHandler(NoSuchElementException.class)
   public ResponseEntity<ErrorResponse> handleNotFound(NoSuchElementException e) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .body(ErrorResponse.of(ErrorCode.NOT_FOUND, e.getMessage()));
   }
 
+  /** 위 어떤 핸들러에도 걸리지 않은 예외. 스택은 로그에만 남긴다. */
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ErrorResponse> handleUnhandled(Exception e) {
     log.error("Unhandled exception", e);
