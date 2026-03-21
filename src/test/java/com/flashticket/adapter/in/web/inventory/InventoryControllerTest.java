@@ -199,6 +199,27 @@ class InventoryControllerTest {
   }
 
   @Test
+  @DisplayName("POST /api/v1/events/{eventId}/inventory/deduct 는 재고가 없으면 404 를 반환한다")
+  void deductStock_whenNotFound_returns404() throws Exception {
+    given(deductStockUseCase.deductStock(any(DeductStockCommand.class)))
+        .willThrow(new ApiException(ErrorCode.NOT_FOUND, "Inventory not found"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/events/10/inventory/deduct")
+                .param("seatCategory", "VIP")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"quantity": 1}
+                    """))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
+  @Test
   @DisplayName("POST /api/v1/events/{eventId}/inventory/deduct 는 재고 부족이면 409 를 반환한다")
   void deductStock_whenInsufficientStock_returns409() throws Exception {
     given(deductStockUseCase.deductStock(any(DeductStockCommand.class)))

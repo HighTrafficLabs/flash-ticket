@@ -79,6 +79,7 @@ public class InventoryService
         .orElseThrow(() -> notFound(eventId, seatCategory));
   }
 
+  /** 차감·복원 전용: 비관적 락({@code ForUpdate})으로 재고를 조회한다. 없으면 {@link ErrorCode#NOT_FOUND}. */
   private Inventory findForUpdate(Long eventId, String seatCategory) {
     return inventoryRepositoryPort
         .findByEventIdAndSeatCategoryForUpdate(eventId, seatCategory)
