@@ -2,9 +2,11 @@ package com.flashticket;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /** Flash Ticket 애플리케이션의 엔트리 포인트. */
 @SpringBootApplication
+@EnableScheduling
 public class FlashTicketApplication {
 
   /**

@@ -4,6 +4,7 @@ import com.flashticket.domain.queue.QueueEntry;
 import com.flashticket.domain.queue.QueuePosition;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 대기열 영속성 포트.
@@ -29,4 +30,17 @@ public interface QueueRepositoryPort {
 
   /** 사용자가 대기열에 있는지 확인한다. */
   boolean isInQueue(Long eventId, Long userId);
+
+  /** 현재 대기자가 있는 이벤트 ID 목록을 반환한다. */
+  Set<Long> getActiveQueueEventIds();
+
+  /**
+   * 사용자를 ELIGIBLE 상태로 표시한다.
+   *
+   * @param ttlSeconds 만료 시간 (초)
+   */
+  void markEligible(Long eventId, Long userId, long ttlSeconds);
+
+  /** 사용자가 ELIGIBLE 상태인지 확인한다. */
+  boolean isEligible(Long eventId, Long userId);
 }

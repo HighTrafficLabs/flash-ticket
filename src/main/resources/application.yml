@@ -9,3 +9,8 @@ server:
 app:
   id-generator:
     worker-id: 0
+  queue:
+    eligible-ttl-seconds: 300   # ELIGIBLE 상태 유지 시간 (초). 이 시간 내에 예매를 시작해야 한다.
+    scheduler:
+      interval-ms: 3000         # 통과 스케줄러 실행 주기 (ms)
+      batch-size: 100            # 이벤트당 한 번에 통과시킬 최대 인원

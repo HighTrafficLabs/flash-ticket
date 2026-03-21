@@ -4,7 +4,9 @@ import com.flashticket.application.port.out.queue.QueueRepositoryPort;
 import com.flashticket.domain.queue.QueueEntry;
 import com.flashticket.domain.queue.QueuePosition;
 import com.flashticket.domain.queue.QueueStatus;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -25,6 +27,8 @@ public class QueueRedisAdapter implements QueueRepositoryPort {
 
   private static final Logger log = LoggerFactory.getLogger(QueueRedisAdapter.class);
   private static final String KEY_PREFIX = "queue:";
+  private static final String ACTIVE_EVENTS_KEY = "queue:events";
+  private static final String ELIGIBLE_KEY_PREFIX = "queue:eligible:";
 
   /** 1인당 예상 처리 시간 (초). */
   private static final long SECONDS_PER_PERSON = 5L;
@@ -48,6 +52,9 @@ public class QueueRedisAdapter implements QueueRepositoryPort {
       double score = entry.getEnteredAt();
 
       Boolean added = redisTemplate.opsForZSet().addIfAbsent(key, member, score);
+      if (Boolean.TRUE.equals(added)) {
+        redisTemplate.opsForSet().add(ACTIVE_EVENTS_KEY, String.valueOf(entry.getEventId()));
+      }
       return Boolean.TRUE.equals(added);
     } catch (Exception e) {
       log.warn(
@@ -157,7 +164,54 @@ public class QueueRedisAdapter implements QueueRepositoryPort {
     }
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public Set<Long> getActiveQueueEventIds() {
+    try {
+      Set<String> members = redisTemplate.opsForSet().members(ACTIVE_EVENTS_KEY);
+      if (members == null || members.isEmpty()) {
+        return Set.of();
+      }
+      Set<Long> result = new HashSet<>(members.size());
+      for (String member : members) {
+        result.add(Long.valueOf(member));
+      }
+      return result;
+    } catch (Exception e) {
+      log.warn("Redis getActiveQueueEventIds failed: {}", e.getMessage());
+      return Set.of();
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void markEligible(Long eventId, Long userId, long ttlSeconds) {
+    try {
+      String key = buildEligibleKey(eventId, userId);
+      redisTemplate.opsForValue().set(key, "1", Duration.ofSeconds(ttlSeconds));
+    } catch (Exception e) {
+      log.warn(
+          "Redis markEligible failed for event {} user {}: {}", eventId, userId, e.getMessage());
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean isEligible(Long eventId, Long userId) {
+    try {
+      return Boolean.TRUE.equals(redisTemplate.hasKey(buildEligibleKey(eventId, userId)));
+    } catch (Exception e) {
+      log.warn(
+          "Redis isEligible failed for event {} user {}: {}", eventId, userId, e.getMessage());
+      return false;
+    }
+  }
+
   private String buildKey(Long eventId) {
     return KEY_PREFIX + eventId;
+  }
+
+  private String buildEligibleKey(Long eventId, Long userId) {
+    return ELIGIBLE_KEY_PREFIX + eventId + ":" + userId;
   }
 }
