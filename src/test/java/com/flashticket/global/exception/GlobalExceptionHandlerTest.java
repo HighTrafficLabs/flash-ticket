@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.sql.SQLException;
 import java.util.NoSuchElementException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -100,13 +101,24 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  @DisplayName("DataIntegrityViolationException은 DUPLICATE_INVENTORY(409)로 매핑된다")
-  void dataIntegrityViolation_mapsToDuplicateInventory() throws Exception {
+  @DisplayName("DataIntegrityViolationException(유니크 위반 원인)은 DUPLICATE_INVENTORY(409)로 매핑된다")
+  void dataIntegrityViolation_whenUniqueConstraint_mapsToDuplicateInventory() throws Exception {
     mockMvc
-        .perform(get("/test/data-integrity").accept(MediaType.APPLICATION_JSON))
+        .perform(get("/test/data-integrity-unique").accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("DUPLICATE_INVENTORY"))
         .andExpect(jsonPath("$.message").value("Duplicate resource"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
+  @Test
+  @DisplayName("DataIntegrityViolationException(원인 불명)은 INVALID_REQUEST(400)로 매핑된다")
+  void dataIntegrityViolation_whenUnknown_mapsToInvalidRequest() throws Exception {
+    mockMvc
+        .perform(get("/test/data-integrity-unknown").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+        .andExpect(jsonPath("$.message").value("Data constraint violation"))
         .andExpect(jsonPath("$.timestamp").exists());
   }
 
@@ -142,8 +154,14 @@ class GlobalExceptionHandlerTest {
       throw new IllegalStateException("state conflict");
     }
 
-    @GetMapping("/test/data-integrity")
-    String dataIntegrity() {
+    @GetMapping("/test/data-integrity-unique")
+    String dataIntegrityUnique() {
+      throw new DataIntegrityViolationException(
+          "duplicate", new SQLException("unique violation", "23505"));
+    }
+
+    @GetMapping("/test/data-integrity-unknown")
+    String dataIntegrityUnknown() {
       throw new DataIntegrityViolationException("constraint violation");
     }
 

@@ -12,8 +12,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>주기적으로 활성 이벤트의 대기열에서 상위 N명을 꺼내 ELIGIBLE 상태로 전이한다.
  *
- * <p><b>주의 — 단일 인스턴스 제약:</b> 분산 환경에서는 ShedLock 등으로 이 스케줄러가 단일 인스턴스에서만 실행되도록 보장해야 한다.
- * 여러 인스턴스가 동시에 실행되면 동일한 사용자가 중복으로 ELIGIBLE 처리될 수 있다.
+ * <p><b>주의 — 단일 인스턴스 제약:</b> 분산 환경에서는 ShedLock 등으로 이 스케줄러가 단일 인스턴스에서만 실행되도록 보장해야 한다. 여러 인스턴스가 동시에
+ * 실행되면 동일한 사용자가 중복으로 ELIGIBLE 처리될 수 있다.
  */
 @Component
 public class QueuePromotionScheduler {

@@ -52,7 +52,9 @@ public class QueueService
     if (queueRepositoryPort.isInQueue(command.eventId(), command.userId())) {
       throw new ApiException(
           ErrorCode.ALREADY_IN_QUEUE,
-          "User " + command.userId() + " is already waiting in queue for event "
+          "User "
+              + command.userId()
+              + " is already waiting in queue for event "
               + command.eventId());
     }
 

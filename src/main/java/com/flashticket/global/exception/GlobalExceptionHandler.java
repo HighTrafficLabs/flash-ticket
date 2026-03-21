@@ -1,6 +1,7 @@
 package com.flashticket.global.exception;
 
 import jakarta.validation.ConstraintViolationException;
+import java.sql.SQLException;
 import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -18,8 +19,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 /**
  * REST API 전역 예외 처리.
  *
- * <p>컨트롤러 밖으로 전파된 예외를 {@link ErrorResponse} 형태로 변환한다. 우선순위는 Spring MVC의 핸들러
- * 매칭 규칙을 따르며, 구체적인 타입이 먼저, {@link #handleUnhandled(Exception)}은 최후의 망이다.
+ * <p>컨트롤러 밖으로 전파된 예외를 {@link ErrorResponse} 형태로 변환한다. 우선순위는 Spring MVC의 핸들러 매칭 규칙을 따르며, 구체적인 타입이
+ * 먼저, {@link #handleUnhandled(Exception)}은 최후의 망이다.
  *
  * <h2>HTTP 상태와 {@link ErrorCode} 매핑 요약</h2>
  *
@@ -27,8 +28,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
  *   <li>{@link ApiException} — {@code errorCode}별로 400 / 404 / 409 / 500 구분
  *   <li>검증 실패·잘못된 인자 — 400 {@link ErrorCode#INVALID_REQUEST}
  *   <li>도메인 불변식 위반 등 {@link IllegalStateException} — 400 {@link ErrorCode#INVALID_REQUEST}
- *   <li>{@link DataIntegrityViolationException} — 409 {@link ErrorCode#DUPLICATE_INVENTORY} (현재는
- *       중복 재고 등에 한정해 사용; 다른 제약 위반 시 메시지 일반화에 유의)
+ *   <li>{@link DataIntegrityViolationException} — 원인이 유니크/중복 키로 판별되면 409 {@link
+ *       ErrorCode#DUPLICATE_INVENTORY}, 그 외 제약 위반은 400 {@link ErrorCode#INVALID_REQUEST}
  *   <li>미처리 예외 — 500 {@link ErrorCode#INTERNAL_ERROR}
  * </ul>
  */
@@ -57,9 +58,7 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(status).body(ErrorResponse.of(e.getErrorCode(), e.getMessage()));
   }
 
-  /**
-   * {@code @Valid}·{@code @RequestBody} 바인딩 후 Bean Validation 실패, 또는 폼 {@link BindException}.
-   */
+  /** {@code @Valid}·{@code @RequestBody} 바인딩 후 Bean Validation 실패, 또는 폼 {@link BindException}. */
   @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
   public ResponseEntity<ErrorResponse> handleValidationException(BindException e) {
     String detail =
@@ -91,8 +90,7 @@ public class GlobalExceptionHandler {
   /**
    * 잘못된 인자(예: 음수 수량). 도메인 팩토리·값 객체에서 흔히 사용.
    *
-   * <p>메시지를 그대로 응답에 실어내므로, 내부 구현 노출이 걱정되면 상위에서 {@link ApiException}으로
-   * 감싼다.
+   * <p>메시지를 그대로 응답에 실어내므로, 내부 구현 노출이 걱정되면 상위에서 {@link ApiException}으로 감싼다.
    */
   @ExceptionHandler(IllegalArgumentException.class)
   public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException e) {
@@ -102,8 +100,7 @@ public class GlobalExceptionHandler {
 
   /**
    * 객체 상태가 연산을 허용하지 않을 때(예: 재고 복원 시 총량 초과). {@link
-   * com.flashticket.domain.inventory.Stock#restore(int)} 등 도메인
-   * 경로에서 발생할 수 있다.
+   * com.flashticket.domain.inventory.Stock#restore(int)} 등 도메인 경로에서 발생할 수 있다.
    */
   @ExceptionHandler(IllegalStateException.class)
   public ResponseEntity<ErrorResponse> handleIllegalState(IllegalStateException e) {
@@ -112,16 +109,33 @@ public class GlobalExceptionHandler {
   }
 
   /**
-   * DB 유니크·FK 등 무결성 위반. 현재는 응답을 {@link ErrorCode#DUPLICATE_INVENTORY}로 통일한다.
-   *
-   * <p>다른 테이블 제약이 늘어나면 코드 세분화·원인 파싱을 검토한다.
+   * DB 무결성 위반. 예외 메시지 문자열에 의존하지 않고 {@linkplain Throwable#getCause() 원인 체인}에서 Hibernate {@link
+   * org.hibernate.exception.ConstraintViolationException} 또는 JDBC {@link SQLException#getSQLState()
+   * SQLState} {@code 23505}(PostgreSQL 등 유니크 위반)을 보면 {@link ErrorCode#DUPLICATE_INVENTORY}로 응답한다.
    */
   @ExceptionHandler(DataIntegrityViolationException.class)
   public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
       DataIntegrityViolationException e) {
-    log.warn("Data integrity violation: {}", e.getMessage());
-    return ResponseEntity.status(HttpStatus.CONFLICT)
-        .body(ErrorResponse.of(ErrorCode.DUPLICATE_INVENTORY, "Duplicate resource"));
+    log.warn("Data integrity violation", e);
+    if (isLikelyUniqueConstraintViolation(e)) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(ErrorResponse.of(ErrorCode.DUPLICATE_INVENTORY, "Duplicate resource"));
+    }
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, "Data constraint violation"));
+  }
+
+  /** 유니크/중복 키 위반으로 보이는 경우만 true. DB·드라이버에 따라 누락될 수 있어 필요 시 SQLState·예외 타입을 보강한다. */
+  private static boolean isLikelyUniqueConstraintViolation(DataIntegrityViolationException e) {
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t instanceof org.hibernate.exception.ConstraintViolationException) {
+        return true;
+      }
+      if (t instanceof SQLException se && "23505".equals(se.getSQLState())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** {@code Optional#get} 등 JDK 관용구와 호환. */

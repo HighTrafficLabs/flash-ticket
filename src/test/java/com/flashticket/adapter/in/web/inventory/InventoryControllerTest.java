@@ -19,6 +19,7 @@ import com.flashticket.domain.inventory.Inventory;
 import com.flashticket.domain.inventory.Stock;
 import com.flashticket.global.exception.ApiException;
 import com.flashticket.global.exception.ErrorCode;
+import java.sql.SQLException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -222,7 +223,9 @@ class InventoryControllerTest {
   @DisplayName("POST /api/v1/events/{eventId}/inventory 는 DB Unique 제약 위반 시 409 를 반환한다")
   void createInventory_whenDbUniqueViolation_returns409() throws Exception {
     given(createInventoryUseCase.createInventory(any(CreateInventoryCommand.class)))
-        .willThrow(new DataIntegrityViolationException("uk_inventories_event_seat"));
+        .willThrow(
+            new DataIntegrityViolationException(
+                "uk_inventories_event_seat", new SQLException("duplicate", "23505")));
 
     mockMvc
         .perform(
@@ -242,9 +245,7 @@ class InventoryControllerTest {
   void restoreStock_whenExceedsTotal_returnsBadRequest() throws Exception {
     given(restoreStockUseCase.restoreStock(any(RestoreStockCommand.class)))
         .willThrow(
-            new ApiException(
-                ErrorCode.INVALID_REQUEST,
-                "Restore exceeds total: remaining=90, quantity=50, total=100"));
+            new IllegalStateException("Restored quantity exceeds total: restored=140, total=100"));
 
     mockMvc
         .perform(
