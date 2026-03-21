@@ -53,22 +53,27 @@ def call_gemini(diff: str, changed_files: dict[str, list[int]], api_key: str) ->
 
 **응답 JSON 형식:**
 {{
-  "summary": "전체 리뷰 요약 (한국어, 2-3문장)",
+  "summary": "전체 리뷰 총평 (한국어, 2-3문장. 변경 목적 달성 여부 + 주요 이슈 요약)",
   "comments": [
     {{
       "path": "파일 경로 (위 목록에 있는 것만)",
       "line": <위 목록에 있는 줄 번호 (정수)>,
-      "severity": "critical | warning | suggestion",
+      "severity": "MUST | SHOULD | NIT",
       "body": "코멘트 내용 (한국어)"
     }}
   ]
 }}
 
-규칙:
-- comments는 최대 10개
+**severity 기준:**
+- MUST: 버그, 동시성 문제, 보안 이슈 등 머지 전 반드시 수정
+- SHOULD: 성능, 설계, 가독성 등 수정 권장하지만 머지 블로킹 아님
+- NIT: 사소한 네이밍, 포맷 등 취향 수준의 제안
+
+**엄격한 규칙:**
+- 실제 문제가 있는 줄에만 코멘트 — "잘 구현됐습니다" 같은 칭찬 코멘트 금지
+- 문제 없으면 comments는 빈 배열
+- comments 최대 10개
 - path와 line은 반드시 위 목록에 있는 값만 사용
-- severity: critical=반드시 수정, warning=수정 권장, suggestion=개선 제안
-- 이슈 없으면 comments를 빈 배열로
 
 PR diff:
 ```diff
@@ -104,8 +109,6 @@ def post_review(
     pr_number: str, repo: str, token: str, review_data: dict, changed_files: dict
 ) -> None:
     """GitHub PR Review API로 인라인 코멘트를 게시한다."""
-    severity_emoji = {"critical": "🔴", "warning": "🟡", "suggestion": "🟢"}
-
     valid_comments = []
     for c in review_data.get("comments", []):
         path = c.get("path", "")
@@ -114,14 +117,13 @@ def post_review(
             print(f"[skip] {path} not in changed files")
             continue
         if line not in changed_files[path]:
-            # 가장 가까운 유효한 줄로 보정
             available = changed_files[path]
             line = min(available, key=lambda x: abs(x - line))
             print(f"[adjust] line corrected to {line} for {path}")
 
-        emoji = severity_emoji.get(c.get("severity", ""), "💬")
+        severity = c.get("severity", "NIT")
         valid_comments.append(
-            {"path": path, "line": line, "side": "RIGHT", "body": f"{emoji} {c['body']}"}
+            {"path": path, "line": line, "side": "RIGHT", "body": f"[{severity}] {c['body']}"}
         )
 
     summary = review_data.get("summary", "")
