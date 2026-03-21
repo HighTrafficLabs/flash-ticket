@@ -88,11 +88,23 @@ public class InventoryService
                             + command.eventId()
                             + " seat "
                             + command.seatCategory()));
+    int afterRestore = inventory.getStock().remainingQuantity() + command.quantity();
+    if (afterRestore > inventory.getStock().totalQuantity()) {
+      throw new ApiException(
+          ErrorCode.INVALID_REQUEST,
+          "Restore exceeds total: remaining="
+              + inventory.getStock().remainingQuantity()
+              + ", quantity="
+              + command.quantity()
+              + ", total="
+              + inventory.getStock().totalQuantity());
+    }
     Inventory restored = inventory.restore(command.quantity());
     return inventoryRepositoryPort.save(restored);
   }
 
   @Override
+  @Transactional(readOnly = true)
   public Inventory getInventory(Long eventId, String seatCategory) {
     return inventoryRepositoryPort
         .findByEventIdAndSeatCategory(eventId, seatCategory)

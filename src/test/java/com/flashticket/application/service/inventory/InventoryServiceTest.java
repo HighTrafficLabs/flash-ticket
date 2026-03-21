@@ -155,6 +155,23 @@ class InventoryServiceTest {
   }
 
   @Test
+  @DisplayName("restoreStock 시 복원량이 총량을 초과하면 INVALID_REQUEST ApiException을 던진다")
+  void restoreStock_whenExceedsTotal_throwsApiException() {
+    RestoreStockCommand command = new RestoreStockCommand(1L, "VIP", 50);
+    Inventory inventory = Inventory.reconstitute(10L, 1L, "VIP", new Stock(100, 90));
+
+    given(inventoryRepositoryPort.findByEventIdAndSeatCategoryForUpdate(1L, "VIP"))
+        .willReturn(Optional.of(inventory));
+
+    assertThatThrownBy(() -> inventoryService.restoreStock(command))
+        .isInstanceOf(ApiException.class)
+        .satisfies(
+            ex ->
+                assertThat(((ApiException) ex).getErrorCode())
+                    .isEqualTo(ErrorCode.INVALID_REQUEST));
+  }
+
+  @Test
   @DisplayName("getInventory는 이벤트 ID와 좌석 등급으로 조회한다")
   void getInventory_findsByEventIdAndSeatCategory() {
     Inventory inventory = Inventory.reconstitute(10L, 1L, "VIP", new Stock(100, 80));
