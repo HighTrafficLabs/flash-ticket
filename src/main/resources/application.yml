@@ -14,3 +14,6 @@ app:
     scheduler:
       interval-ms: 3000         # 통과 스케줄러 실행 주기 (ms)
       batch-size: 100            # 이벤트당 한 번에 통과시킬 최대 인원
+    sse:
+      poll-interval-ms: 2000    # SSE에서 순번 재조회 주기 (ms)
+      timeout-ms: 300000        # SSE 연결 타임아웃 (ms), 약 5분
