@@ -19,10 +19,12 @@ import com.flashticket.domain.inventory.Inventory;
 import com.flashticket.domain.inventory.Stock;
 import com.flashticket.global.exception.ApiException;
 import com.flashticket.global.exception.ErrorCode;
+import java.sql.SQLException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -197,6 +199,27 @@ class InventoryControllerTest {
   }
 
   @Test
+  @DisplayName("POST /api/v1/events/{eventId}/inventory/deduct 는 재고가 없으면 404 를 반환한다")
+  void deductStock_whenNotFound_returns404() throws Exception {
+    given(deductStockUseCase.deductStock(any(DeductStockCommand.class)))
+        .willThrow(new ApiException(ErrorCode.NOT_FOUND, "Inventory not found"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/events/10/inventory/deduct")
+                .param("seatCategory", "VIP")
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"quantity": 1}
+                    """))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+        .andExpect(jsonPath("$.timestamp").exists());
+  }
+
+  @Test
   @DisplayName("POST /api/v1/events/{eventId}/inventory/deduct 는 재고 부족이면 409 를 반환한다")
   void deductStock_whenInsufficientStock_returns409() throws Exception {
     given(deductStockUseCase.deductStock(any(DeductStockCommand.class)))
@@ -218,12 +241,12 @@ class InventoryControllerTest {
   }
 
   @Test
-  @DisplayName("POST /api/v1/events/{eventId}/inventory 는 DB Unique 제약 위반 시 409를 반환한다")
+  @DisplayName("POST /api/v1/events/{eventId}/inventory 는 DB Unique 제약 위반 시 409 를 반환한다")
   void createInventory_whenDbUniqueViolation_returns409() throws Exception {
     given(createInventoryUseCase.createInventory(any(CreateInventoryCommand.class)))
         .willThrow(
-            new org.springframework.dao.DataIntegrityViolationException(
-                "uk_inventories_event_seat"));
+            new DataIntegrityViolationException(
+                "uk_inventories_event_seat", new SQLException("duplicate", "23505")));
 
     mockMvc
         .perform(
@@ -239,10 +262,11 @@ class InventoryControllerTest {
   }
 
   @Test
-  @DisplayName("POST /api/v1/events/{eventId}/inventory/restore 는 총량 초과 복원 시 400을 반환한다")
+  @DisplayName("POST /api/v1/events/{eventId}/inventory/restore 는 총량 초과 복원 시 400 을 반환한다")
   void restoreStock_whenExceedsTotal_returnsBadRequest() throws Exception {
     given(restoreStockUseCase.restoreStock(any(RestoreStockCommand.class)))
-        .willThrow(new IllegalStateException("Restored quantity exceeds total"));
+        .willThrow(
+            new IllegalStateException("Restored quantity exceeds total: restored=140, total=100"));
 
     mockMvc
         .perform(

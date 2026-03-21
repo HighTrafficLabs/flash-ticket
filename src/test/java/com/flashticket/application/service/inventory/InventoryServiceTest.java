@@ -67,10 +67,8 @@ class InventoryServiceTest {
 
     assertThatThrownBy(() -> inventoryService.createInventory(command))
         .isInstanceOf(ApiException.class)
-        .satisfies(
-            ex ->
-                assertThat(((ApiException) ex).getErrorCode())
-                    .isEqualTo(ErrorCode.DUPLICATE_INVENTORY));
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.DUPLICATE_INVENTORY);
   }
 
   @Test
@@ -101,8 +99,8 @@ class InventoryServiceTest {
 
     assertThatThrownBy(() -> inventoryService.deductStock(command))
         .isInstanceOf(ApiException.class)
-        .satisfies(
-            ex -> assertThat(((ApiException) ex).getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
   }
 
   @Test
@@ -116,10 +114,8 @@ class InventoryServiceTest {
 
     assertThatThrownBy(() -> inventoryService.deductStock(command))
         .isInstanceOf(ApiException.class)
-        .satisfies(
-            ex ->
-                assertThat(((ApiException) ex).getErrorCode())
-                    .isEqualTo(ErrorCode.INSUFFICIENT_STOCK));
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.INSUFFICIENT_STOCK);
   }
 
   @Test
@@ -150,13 +146,13 @@ class InventoryServiceTest {
 
     assertThatThrownBy(() -> inventoryService.restoreStock(command))
         .isInstanceOf(ApiException.class)
-        .satisfies(
-            ex -> assertThat(((ApiException) ex).getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
   }
 
   @Test
-  @DisplayName("restoreStock 시 복원량이 총량을 초과하면 INVALID_REQUEST ApiException을 던진다")
-  void restoreStock_whenExceedsTotal_throwsApiException() {
+  @DisplayName("restoreStock 시 복원 후 총량을 초과하면 도메인 IllegalStateException이 전파된다")
+  void restoreStock_whenExceedsTotal_propagatesIllegalStateException() {
     RestoreStockCommand command = new RestoreStockCommand(1L, "VIP", 50);
     Inventory inventory = Inventory.reconstitute(10L, 1L, "VIP", new Stock(100, 90));
 
@@ -164,11 +160,8 @@ class InventoryServiceTest {
         .willReturn(Optional.of(inventory));
 
     assertThatThrownBy(() -> inventoryService.restoreStock(command))
-        .isInstanceOf(ApiException.class)
-        .satisfies(
-            ex ->
-                assertThat(((ApiException) ex).getErrorCode())
-                    .isEqualTo(ErrorCode.INVALID_REQUEST));
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("exceeds total");
   }
 
   @Test
@@ -193,7 +186,7 @@ class InventoryServiceTest {
 
     assertThatThrownBy(() -> inventoryService.getInventory(99L, "VIP"))
         .isInstanceOf(ApiException.class)
-        .satisfies(
-            ex -> assertThat(((ApiException) ex).getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
   }
 }

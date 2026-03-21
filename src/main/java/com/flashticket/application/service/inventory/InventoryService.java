@@ -32,17 +32,16 @@ public class InventoryService
   @Override
   @Transactional
   public Inventory createInventory(CreateInventoryCommand command) {
-    inventoryRepositoryPort
+    if (inventoryRepositoryPort
         .findByEventIdAndSeatCategory(command.eventId(), command.seatCategory())
-        .ifPresent(
-            existing -> {
-              throw new ApiException(
-                  ErrorCode.DUPLICATE_INVENTORY,
-                  "Inventory already exists for event "
-                      + command.eventId()
-                      + " seat "
-                      + command.seatCategory());
-            });
+        .isPresent()) {
+      throw new ApiException(
+          ErrorCode.DUPLICATE_INVENTORY,
+          "Inventory already exists for event "
+              + command.eventId()
+              + " seat "
+              + command.seatCategory());
+    }
     Inventory inventory =
         Inventory.create(command.eventId(), command.seatCategory(), command.totalQuantity());
     return inventoryRepositoryPort.save(inventory);
@@ -51,17 +50,7 @@ public class InventoryService
   @Override
   @Transactional
   public Inventory deductStock(DeductStockCommand command) {
-    Inventory inventory =
-        inventoryRepositoryPort
-            .findByEventIdAndSeatCategoryForUpdate(command.eventId(), command.seatCategory())
-            .orElseThrow(
-                () ->
-                    new ApiException(
-                        ErrorCode.NOT_FOUND,
-                        "Inventory not found for event "
-                            + command.eventId()
-                            + " seat "
-                            + command.seatCategory()));
+    Inventory inventory = findForUpdate(command.eventId(), command.seatCategory());
     if (!inventory.getStock().hasAvailable(command.quantity())) {
       throw new ApiException(
           ErrorCode.INSUFFICIENT_STOCK,
@@ -77,28 +66,7 @@ public class InventoryService
   @Override
   @Transactional
   public Inventory restoreStock(RestoreStockCommand command) {
-    Inventory inventory =
-        inventoryRepositoryPort
-            .findByEventIdAndSeatCategoryForUpdate(command.eventId(), command.seatCategory())
-            .orElseThrow(
-                () ->
-                    new ApiException(
-                        ErrorCode.NOT_FOUND,
-                        "Inventory not found for event "
-                            + command.eventId()
-                            + " seat "
-                            + command.seatCategory()));
-    int afterRestore = inventory.getStock().remainingQuantity() + command.quantity();
-    if (afterRestore > inventory.getStock().totalQuantity()) {
-      throw new ApiException(
-          ErrorCode.INVALID_REQUEST,
-          "Restore exceeds total: remaining="
-              + inventory.getStock().remainingQuantity()
-              + ", quantity="
-              + command.quantity()
-              + ", total="
-              + inventory.getStock().totalQuantity());
-    }
+    Inventory inventory = findForUpdate(command.eventId(), command.seatCategory());
     Inventory restored = inventory.restore(command.quantity());
     return inventoryRepositoryPort.save(restored);
   }
@@ -108,10 +76,18 @@ public class InventoryService
   public Inventory getInventory(Long eventId, String seatCategory) {
     return inventoryRepositoryPort
         .findByEventIdAndSeatCategory(eventId, seatCategory)
-        .orElseThrow(
-            () ->
-                new ApiException(
-                    ErrorCode.NOT_FOUND,
-                    "Inventory not found for event " + eventId + " seat " + seatCategory));
+        .orElseThrow(() -> notFound(eventId, seatCategory));
+  }
+
+  /** 차감·복원 전용: 비관적 락({@code ForUpdate})으로 재고를 조회한다. 없으면 {@link ErrorCode#NOT_FOUND}. */
+  private Inventory findForUpdate(Long eventId, String seatCategory) {
+    return inventoryRepositoryPort
+        .findByEventIdAndSeatCategoryForUpdate(eventId, seatCategory)
+        .orElseThrow(() -> notFound(eventId, seatCategory));
+  }
+
+  private static ApiException notFound(Long eventId, String seatCategory) {
+    return new ApiException(
+        ErrorCode.NOT_FOUND, "Inventory not found for event " + eventId + " seat " + seatCategory);
   }
 }
