@@ -48,12 +48,9 @@ public class GlobalExceptionHandler {
     HttpStatus status =
         switch (e.getErrorCode()) {
           case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
-          case NOT_FOUND -> HttpStatus.NOT_FOUND;
+          case NOT_FOUND, NOT_IN_QUEUE -> HttpStatus.NOT_FOUND;
+          case INSUFFICIENT_STOCK, DUPLICATE_INVENTORY, ALREADY_IN_QUEUE -> HttpStatus.CONFLICT;
           case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
-          case INSUFFICIENT_STOCK -> HttpStatus.CONFLICT;
-          case DUPLICATE_INVENTORY -> HttpStatus.CONFLICT;
-          case ALREADY_IN_QUEUE -> HttpStatus.CONFLICT;
-          case NOT_IN_QUEUE -> HttpStatus.NOT_FOUND;
         };
     return ResponseEntity.status(status).body(ErrorResponse.of(e.getErrorCode(), e.getMessage()));
   }

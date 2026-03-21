@@ -67,10 +67,8 @@ class InventoryServiceTest {
 
     assertThatThrownBy(() -> inventoryService.createInventory(command))
         .isInstanceOf(ApiException.class)
-        .satisfies(
-            ex ->
-                assertThat(((ApiException) ex).getErrorCode())
-                    .isEqualTo(ErrorCode.DUPLICATE_INVENTORY));
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.DUPLICATE_INVENTORY);
   }
 
   @Test
@@ -101,8 +99,8 @@ class InventoryServiceTest {
 
     assertThatThrownBy(() -> inventoryService.deductStock(command))
         .isInstanceOf(ApiException.class)
-        .satisfies(
-            ex -> assertThat(((ApiException) ex).getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
   }
 
   @Test
@@ -116,10 +114,8 @@ class InventoryServiceTest {
 
     assertThatThrownBy(() -> inventoryService.deductStock(command))
         .isInstanceOf(ApiException.class)
-        .satisfies(
-            ex ->
-                assertThat(((ApiException) ex).getErrorCode())
-                    .isEqualTo(ErrorCode.INSUFFICIENT_STOCK));
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.INSUFFICIENT_STOCK);
   }
 
   @Test
@@ -150,8 +146,8 @@ class InventoryServiceTest {
 
     assertThatThrownBy(() -> inventoryService.restoreStock(command))
         .isInstanceOf(ApiException.class)
-        .satisfies(
-            ex -> assertThat(((ApiException) ex).getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
   }
 
   @Test
@@ -190,7 +186,7 @@ class InventoryServiceTest {
 
     assertThatThrownBy(() -> inventoryService.getInventory(99L, "VIP"))
         .isInstanceOf(ApiException.class)
-        .satisfies(
-            ex -> assertThat(((ApiException) ex).getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
   }
 }
