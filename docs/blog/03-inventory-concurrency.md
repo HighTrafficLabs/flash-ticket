@@ -1158,7 +1158,7 @@ spring:
 - Martin Fowler: [Pessimistic Locking](https://martinfowler.com/eaaCatalog/pessimisticLocking.html)
 
 **프로젝트 GitHub**:
-- [flash-ticket](https://github.com/nhn/flash-ticket) — 전체 구현 코드
+- [flash-ticket](https://github.com/HighTrafficLabs/flash-ticket) — 전체 구현 코드
 
 ---
 
