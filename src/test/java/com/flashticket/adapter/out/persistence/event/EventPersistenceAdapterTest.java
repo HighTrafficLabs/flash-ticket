@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.flashticket.adapter.out.id.SnowflakeIdGenerator;
 import com.flashticket.domain.event.Event;
 import com.flashticket.domain.event.EventStatus;
+import com.flashticket.support.TestcontainersConfig;
 import java.time.ZonedDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,7 @@ import org.springframework.context.annotation.Import;
  * <p>{@link DataJpaTest}로 JPA 관련 빈만 로드하고, {@link Import}로 영속성 어댑터와 ID 생성기를 수동 등록한다.
  */
 @DataJpaTest
-@Import({EventPersistenceAdapter.class, SnowflakeIdGenerator.class})
+@Import({EventPersistenceAdapter.class, SnowflakeIdGenerator.class, TestcontainersConfig.class})
 class EventPersistenceAdapterTest {
 
   @Autowired private EventPersistenceAdapter eventPersistenceAdapter;

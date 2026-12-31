@@ -42,7 +42,7 @@
 | **Language** | Java 25 |
 | **Framework** | Spring Boot 4.0 |
 | **Build** | Gradle |
-| **Database** | PostgreSQL |
+| **Database** | PostgreSQL (스키마는 Flyway로 관리) |
 | **Cache / 분산 조율** | Redis |
 | **Messaging** | Apache Kafka (예정) |
 | **Testing** | JUnit 5, Testcontainers |
@@ -154,7 +154,7 @@ event → queue → inventory → reservation → order → payment
 
 ```bash
 # 인프라 실행
-docker-compose up -d
+docker compose up -d --wait postgres redis
 
 # 애플리케이션 빌드 & 실행
 ./gradlew bootRun
@@ -165,6 +165,15 @@ docker-compose up -d
 # 코드 포맷팅
 ./scripts/format-changed.sh
 ```
+
+로컬의 다른 DB·Redis와 겹치지 않도록 기본 포트 대신 아래 포트를 사용합니다. 포트를 바꾸려면 환경 변수를 셸에서 `export`해야 합니다. `docker compose`는 `.env` 파일을 스스로 읽지만 애플리케이션은 읽지 않습니다.
+
+| 대상 | 기본 호스트 포트 | 환경 변수 |
+|------|------------------|-----------|
+| PostgreSQL | 15432 | `FLASH_POSTGRES_PORT` |
+| Redis | 16379 | `FLASH_REDIS_PORT` |
+
+DB 스키마는 애플리케이션 기동 시 Flyway가 `src/main/resources/db/migration`의 스크립트로 생성합니다.
 
 ---
 

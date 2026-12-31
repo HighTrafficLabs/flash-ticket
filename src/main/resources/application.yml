@@ -1,6 +1,19 @@
 spring:
   application:
     name: flash-ticket
+  # 로컬의 다른 프로젝트 DB·Redis와 충돌하지 않도록 기본 포트(5432, 6379)를 쓰지 않는다.
+  datasource:
+    url: jdbc:postgresql://${FLASH_POSTGRES_HOST:localhost}:${FLASH_POSTGRES_PORT:15432}/flash_ticket
+    username: ${FLASH_POSTGRES_USER:flash_ticket}
+    password: ${FLASH_POSTGRES_PASSWORD:flash_ticket}
+  data:
+    redis:
+      host: ${FLASH_REDIS_HOST:localhost}
+      port: ${FLASH_REDIS_PORT:16379}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
 
 server:
   port: 8080

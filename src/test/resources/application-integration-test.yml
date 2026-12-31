@@ -1,8 +1,14 @@
 spring:
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: validate
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
     show-sql: true
+
+# 통과 스케줄러는 컨텍스트 기동 시 한 번은 실행된다. 테스트 도중 대기열을 꺼내가지 않도록 반복 실행만 막는다.
+app:
+  queue:
+    scheduler:
+      interval-ms: 3600000000
