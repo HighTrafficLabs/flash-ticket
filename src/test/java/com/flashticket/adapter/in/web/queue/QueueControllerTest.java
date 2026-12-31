@@ -1,10 +1,12 @@
 package com.flashticket.adapter.in.web.queue;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.times;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -262,5 +264,65 @@ class QueueControllerTest {
         .andExpect(status().isOk())
         .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM))
         .andExpect(content().string(org.hamcrest.Matchers.containsString("event:status")));
+  }
+
+  @Test
+  @DisplayName("GET /api/v1/queue/stream 는 대기열에 없으면 queue-error 를 보내고 바로 종료한다")
+  void stream_whenNotInQueue_sendsQueueErrorAndCompletes() throws Exception {
+    given(checkQueuePositionUseCase.checkStatus(10L, 1L))
+        .willThrow(new ApiException(ErrorCode.NOT_IN_QUEUE, "Not in queue"));
+
+    assertThat(streamBody()).contains("event:queue-error", "NOT_IN_QUEUE");
+    then(checkQueuePositionUseCase).should().checkStatus(10L, 1L);
+  }
+
+  @Test
+  @DisplayName("GET /api/v1/queue/stream 는 저장소 장애가 연속 2번까지면 끊지 않고, 한 번 성공하면 다시 센다")
+  void stream_whenBrieflyUnavailable_keepsPolling() throws Exception {
+    ApiException unavailable = new ApiException(ErrorCode.QUEUE_UNAVAILABLE, "down");
+    given(checkQueuePositionUseCase.checkStatus(10L, 1L))
+        .willThrow(unavailable, unavailable)
+        .willReturn(new QueueStatusResult(QueueStatus.WAITING, new QueuePosition(2L, 40L, 60L)))
+        .willThrow(unavailable, unavailable)
+        .willReturn(new QueueStatusResult(QueueStatus.ELIGIBLE, null));
+
+    assertThat(streamBody()).contains("WAITING", "ELIGIBLE").doesNotContain("queue-error");
+  }
+
+  @Test
+  @DisplayName("GET /api/v1/queue/stream 는 저장소 장애가 연속 3번이면 queue-error 를 보내고 종료한다")
+  void stream_whenUnavailableThreeTimes_sendsQueueErrorAndCompletes() throws Exception {
+    given(checkQueuePositionUseCase.checkStatus(10L, 1L))
+        .willThrow(new ApiException(ErrorCode.QUEUE_UNAVAILABLE, "down"));
+
+    assertThat(streamBody()).containsOnlyOnce("event:queue-error").contains("QUEUE_UNAVAILABLE");
+    then(checkQueuePositionUseCase).should(times(3)).checkStatus(10L, 1L);
+  }
+
+  @Test
+  @DisplayName("GET /api/v1/queue/stream 는 EventSource 요청이라도 숫자가 아닌 ID 면 400 으로 거절한다")
+  void stream_whenIdNotNumeric_returns400() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/v1/queue/stream")
+                .param("eventId", "abc")
+                .param("userId", "1")
+                .accept(MediaType.TEXT_EVENT_STREAM))
+        .andExpect(status().isBadRequest());
+  }
+
+  /** 스트림이 끝날 때까지 받은 본문 전체를 반환한다. */
+  private String streamBody() throws Exception {
+    MvcResult mvcResult =
+        mockMvc
+            .perform(get("/api/v1/queue/stream").param("eventId", "10").param("userId", "1"))
+            .andExpect(request().asyncStarted())
+            .andReturn();
+    return mockMvc
+        .perform(asyncDispatch(mvcResult))
+        .andExpect(status().isOk())
+        .andReturn()
+        .getResponse()
+        .getContentAsString();
   }
 }

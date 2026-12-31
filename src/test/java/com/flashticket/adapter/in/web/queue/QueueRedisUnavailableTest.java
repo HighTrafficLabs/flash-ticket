@@ -59,6 +59,21 @@ class QueueRedisUnavailableTest {
   }
 
   @Test
+  @DisplayName("Redis 장애 중 진입 요청은 DB에서 이벤트를 찾지 않으므로 없는 이벤트여도 404가 아니라 503 을 반환한다")
+  void enter_whenRedisDown_doesNotReachDatabase() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/queue/enter")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"eventId":999,"userId":1}
+                    """))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.code").value("QUEUE_UNAVAILABLE"));
+  }
+
+  @Test
   @DisplayName("Redis 장애 중 상태 조회는 404가 아니라 503 QUEUE_UNAVAILABLE 을 반환한다")
   void status_whenRedisDown_returns503() throws Exception {
     mockMvc

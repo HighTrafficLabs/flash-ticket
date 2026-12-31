@@ -1,11 +1,14 @@
 package com.flashticket.adapter.out.redis.queue;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flashticket.application.port.out.queue.QueueRepositoryPort.EnterResult;
 import com.flashticket.application.port.out.queue.QueueRepositoryPort.QueueLookup;
 import com.flashticket.domain.queue.QueueEntry;
 import com.flashticket.domain.queue.QueueStatus;
+import com.flashticket.global.exception.ApiException;
+import com.flashticket.global.exception.ErrorCode;
 import com.flashticket.support.IntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
@@ -73,6 +76,18 @@ class QueueRedisAdapterTest {
         .isEqualTo(new EnterResult.AlreadyAdmitted());
     assertThat(enter(100L, NOW.plus(TTL))).isEqualTo(new EnterResult.Entered(1));
     assertThat(redisTemplate.opsForZSet().zCard("queue:{1}:admitted")).isZero();
+  }
+
+  @Test
+  @DisplayName("enter — 활성 이벤트 등록에 실패하면 스케줄러가 모르는 대기자를 남기지 않는다")
+  void enter_whenActiveEventNotRegistered_addsNobody() {
+    redisTemplate.opsForValue().set("queue:events", "not-a-set");
+
+    assertThatThrownBy(() -> enter(100L, NOW))
+        .isInstanceOf(ApiException.class)
+        .extracting(e -> ((ApiException) e).getErrorCode())
+        .isEqualTo(ErrorCode.QUEUE_UNAVAILABLE);
+    assertThat(redisTemplate.hasKey("queue:{1}:waiting")).isFalse();
   }
 
   @Test

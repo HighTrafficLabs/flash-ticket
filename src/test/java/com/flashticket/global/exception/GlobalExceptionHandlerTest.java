@@ -2,6 +2,8 @@ package com.flashticket.global.exception;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -139,6 +142,48 @@ class GlobalExceptionHandlerTest {
         .perform(get("/test/hibernate-constraint/" + sqlState).accept(MediaType.APPLICATION_JSON))
         .andExpect(status().is(expectedStatus))
         .andExpect(jsonPath("$.code").value(expectedCode));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"{\"eventId\":\"abc\",\"userId\":1}", "{\"eventId\":", "[]", ""})
+  @DisplayName("숫자가 아닌 ID나 읽을 수 없는 본문은 파서 메시지 없이 INVALID_REQUEST(400)로 매핑된다")
+  void unreadableBody_mapsToInvalidRequest(String body) throws Exception {
+    mockMvc
+        .perform(post("/api/v1/queue/enter").contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+        .andExpect(jsonPath("$.message").value("Malformed request body"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/api/v1/events/abc", "/api/v1/queue/status?eventId=abc&userId=1"})
+  @DisplayName("경로·쿼리의 숫자가 아닌 ID는 어느 값이 잘못됐는지만 담아 INVALID_REQUEST(400)로 매핑된다")
+  void nonNumericId_mapsToInvalidRequest(String uri) throws Exception {
+    mockMvc
+        .perform(get(uri).accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+        .andExpect(jsonPath("$.message").value("eventId: invalid value"));
+  }
+
+  @Test
+  @DisplayName("없는 경로는 NOT_FOUND(404)로 매핑된다")
+  void unknownPath_mapsToNotFound() throws Exception {
+    mockMvc
+        .perform(get("/api/v1/no-such-path").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+        .andExpect(jsonPath("$.message").value("Resource not found"));
+  }
+
+  @Test
+  @DisplayName("지원하지 않는 메서드는 Allow 헤더와 함께 METHOD_NOT_ALLOWED(405)로 매핑된다")
+  void unsupportedMethod_mapsToMethodNotAllowed() throws Exception {
+    mockMvc
+        .perform(put("/api/v1/queue/enter").accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().isMethodNotAllowed())
+        .andExpect(header().string("Allow", "POST"))
+        .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
   }
 
   @RestController

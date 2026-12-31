@@ -66,26 +66,24 @@ public class QueueService
    * <p>공개 상태가 아닌 이벤트면 {@link ErrorCode#EVENT_NOT_ON_SALE}, 이미 대기 중이거나 통과한 사용자면 {@link
    * ErrorCode#ALREADY_IN_QUEUE}를 던진다.
    *
+   * <p>대기열 상태를 이벤트보다 먼저 읽는다. 이벤트 캐시는 장애 시 DB로 넘어가므로, 저장소 장애를 여기서 먼저 걸러야 몰린 요청이 DB로 가지 않는다. 중복 여부의
+   * 최종 판정은 저장소의 진입 연산이 한다.
+   *
    * @throws java.util.NoSuchElementException 이벤트가 존재하지 않을 때
    */
   @Override
   public QueueEntry enter(EnterQueueCommand command) {
-    requireOnSale(command.eventId());
+    switch (queueRepositoryPort.find(command.eventId(), command.userId(), Instant.now())) {
+      case QueueLookup.Waiting waiting -> throw alreadyWaiting(command);
+      case QueueLookup.Admitted admitted -> throw alreadyAdmitted(command);
+      case QueueLookup.Absent absent -> requireOnSale(command.eventId());
+    }
 
     QueueEntry entry = QueueEntry.create(command.eventId(), command.userId());
     return switch (queueRepositoryPort.enter(entry)) {
       case EnterResult.Entered(long rank) -> entry.withRank(rank);
-      case EnterResult.AlreadyWaiting() ->
-          throw new ApiException(
-              ErrorCode.ALREADY_IN_QUEUE,
-              "User "
-                  + command.userId()
-                  + " is already waiting in queue for event "
-                  + command.eventId());
-      case EnterResult.AlreadyAdmitted() ->
-          throw new ApiException(
-              ErrorCode.ALREADY_IN_QUEUE,
-              "User " + command.userId() + " is already eligible for event " + command.eventId());
+      case EnterResult.AlreadyWaiting() -> throw alreadyWaiting(command);
+      case EnterResult.AlreadyAdmitted() -> throw alreadyAdmitted(command);
     };
   }
 
@@ -144,6 +142,18 @@ public class QueueService
       throw new ApiException(
           ErrorCode.EVENT_NOT_ON_SALE, "Event " + eventId + " is not on sale: " + status);
     }
+  }
+
+  private static ApiException alreadyWaiting(EnterQueueCommand command) {
+    return new ApiException(
+        ErrorCode.ALREADY_IN_QUEUE,
+        "User " + command.userId() + " is already waiting in queue for event " + command.eventId());
+  }
+
+  private static ApiException alreadyAdmitted(EnterQueueCommand command) {
+    return new ApiException(
+        ErrorCode.ALREADY_IN_QUEUE,
+        "User " + command.userId() + " is already eligible for event " + command.eventId());
   }
 
   private static void requirePositive(String property, long value) {

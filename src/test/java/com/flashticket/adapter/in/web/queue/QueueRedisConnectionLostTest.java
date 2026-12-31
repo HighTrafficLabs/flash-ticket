@@ -25,7 +25,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 /**
  * 연결돼 있던 Redis가 운영 중에 사라졌을 때의 대기열 API 응답을 검증한다.
  *
- * <p>처음부터 연결이 안 되는 경우와 달리, 끊긴 연결에 보낸 명령은 재연결을 기다리다 타임아웃으로 실패한다. 컨테이너를 실제로 내리므로 컨텍스트를 재사용하지 않는다.
+ * <p>처음부터 연결이 안 되는 경우와 달리, 이미 맺어 둔 연결이 끊긴 상태에서 명령을 보낸다. 컨테이너를 실제로 내리므로 컨텍스트를 재사용하지 않는다.
  */
 @IntegrationTest
 @AutoConfigureMockMvc

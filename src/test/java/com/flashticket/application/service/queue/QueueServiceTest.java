@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 
 import com.flashticket.application.port.in.event.GetEventUseCase;
 import com.flashticket.application.port.in.queue.CheckQueuePositionUseCase.QueueStatusResult;
@@ -60,6 +61,7 @@ class QueueServiceTest {
     MockitoAnnotations.openMocks(this);
     queueService =
         new QueueService(queueRepositoryPort, getEventUseCase, CAPACITY, 300L, BATCH_SIZE, 3000L);
+    givenLookup(new QueueLookup.Absent());
   }
 
   @Test
@@ -83,7 +85,7 @@ class QueueServiceTest {
 
     assertThatThrownBy(() -> queueService.enter(new EnterQueueCommand(EVENT_ID, USER_ID)))
         .isInstanceOf(NoSuchElementException.class);
-    then(queueRepositoryPort).shouldHaveNoInteractions();
+    then(queueRepositoryPort).should(never()).enter(any());
   }
 
   @ParameterizedTest
@@ -95,11 +97,37 @@ class QueueServiceTest {
     assertApiException(
         () -> queueService.enter(new EnterQueueCommand(EVENT_ID, USER_ID)),
         ErrorCode.EVENT_NOT_ON_SALE);
-    then(queueRepositoryPort).shouldHaveNoInteractions();
+    then(queueRepositoryPort).should(never()).enter(any());
   }
 
   @Test
-  @DisplayName("enter 시 이미 대기 중이거나 통과한 사용자면 ALREADY_IN_QUEUE를 던진다")
+  @DisplayName("enter 시 대기열 저장소가 장애면 이벤트를 조회하지 않고 바로 QUEUE_UNAVAILABLE을 던진다")
+  void enter_whenQueueUnavailable_doesNotLookUpEvent() {
+    given(queueRepositoryPort.find(eq(EVENT_ID), eq(USER_ID), any()))
+        .willThrow(new ApiException(ErrorCode.QUEUE_UNAVAILABLE, "down"));
+
+    assertApiException(
+        () -> queueService.enter(new EnterQueueCommand(EVENT_ID, USER_ID)),
+        ErrorCode.QUEUE_UNAVAILABLE);
+    then(getEventUseCase).shouldHaveNoInteractions();
+  }
+
+  @Test
+  @DisplayName("enter 시 이미 대기 중이거나 통과한 것으로 조회되면 이벤트를 조회하지 않고 ALREADY_IN_QUEUE를 던진다")
+  void enter_whenAlreadyInQueue_doesNotLookUpEvent() {
+    for (QueueLookup lookup : List.of(new QueueLookup.Waiting(0, 1), new QueueLookup.Admitted())) {
+      givenLookup(lookup);
+
+      assertApiException(
+          () -> queueService.enter(new EnterQueueCommand(EVENT_ID, USER_ID)),
+          ErrorCode.ALREADY_IN_QUEUE);
+    }
+    then(getEventUseCase).shouldHaveNoInteractions();
+    then(queueRepositoryPort).should(never()).enter(any());
+  }
+
+  @Test
+  @DisplayName("enter 시 조회 직후 다른 요청이 먼저 진입해 스크립트가 중복을 알리면 ALREADY_IN_QUEUE를 던진다")
   void enter_whenDuplicate_throwsAlreadyInQueue() {
     givenEvent(EventStatus.PUBLISHED);
     given(queueRepositoryPort.enter(any(QueueEntry.class)))
@@ -204,6 +232,10 @@ class QueueServiceTest {
                       .isInstanceOf(IllegalArgumentException.class)
                       .hasMessageContaining(property));
     }
+  }
+
+  private void givenLookup(QueueLookup lookup) {
+    given(queueRepositoryPort.find(eq(EVENT_ID), eq(USER_ID), any())).willReturn(lookup);
   }
 
   private void givenEvent(EventStatus status) {

@@ -9,12 +9,17 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * REST API 전역 예외 처리.
@@ -25,8 +30,10 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
  * <h2>HTTP 상태와 {@link ErrorCode} 매핑 요약</h2>
  *
  * <ul>
- *   <li>{@link ApiException} — {@code errorCode}별로 400 / 404 / 409 / 500 / 503 구분
- *   <li>검증 실패·잘못된 인자 — 400 {@link ErrorCode#INVALID_REQUEST}
+ *   <li>{@link ApiException} — {@code errorCode}별로 400 / 404 / 405 / 409 / 500 / 503 구분
+ *   <li>검증 실패·잘못된 인자·읽을 수 없는 본문 — 400 {@link ErrorCode#INVALID_REQUEST}
+ *   <li>없는 경로 — 404 {@link ErrorCode#NOT_FOUND}, 지원하지 않는 메서드 — 405 {@link
+ *       ErrorCode#METHOD_NOT_ALLOWED}
  *   <li>도메인 불변식 위반 등 {@link IllegalStateException} — 400 {@link ErrorCode#INVALID_REQUEST}
  *   <li>{@link DataIntegrityViolationException} — 원인이 유니크 위반이면 409 {@link
  *       ErrorCode#DUPLICATE_INVENTORY}, 그 외 제약 위반은 400 {@link ErrorCode#INVALID_REQUEST}
@@ -51,6 +58,7 @@ public class GlobalExceptionHandler {
           case NOT_FOUND, NOT_IN_QUEUE -> HttpStatus.NOT_FOUND;
           case INSUFFICIENT_STOCK, DUPLICATE_INVENTORY, ALREADY_IN_QUEUE, EVENT_NOT_ON_SALE ->
               HttpStatus.CONFLICT;
+          case METHOD_NOT_ALLOWED -> HttpStatus.METHOD_NOT_ALLOWED;
           case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
           case QUEUE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
@@ -84,6 +92,20 @@ public class GlobalExceptionHandler {
       MissingServletRequestParameterException e) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, e.getMessage()));
+  }
+
+  /** JSON 문법 오류, 타입이 맞지 않는 필드, 빈 본문. 파서 메시지에는 내부 타입 이름이 들어 있어 응답에 싣지 않는다. */
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException e) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, "Malformed request body"));
+  }
+
+  /** 경로 변수·쿼리 파라미터를 선언된 타입으로 바꿀 수 없는 경우(예: 숫자가 아닌 ID). */
+  @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+  public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, e.getName() + ": invalid value"));
   }
 
   /**
@@ -138,6 +160,28 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ErrorResponse> handleNotFound(NoSuchElementException e) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .body(ErrorResponse.of(ErrorCode.NOT_FOUND, e.getMessage()));
+  }
+
+  /** 매핑된 컨트롤러도 정적 리소스도 없는 경로. */
+  @ExceptionHandler(NoResourceFoundException.class)
+  public ResponseEntity<ErrorResponse> handleNoResource(NoResourceFoundException e) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(ErrorResponse.of(ErrorCode.NOT_FOUND, "Resource not found"));
+  }
+
+  /** 경로는 있지만 지원하지 않는 HTTP 메서드. 지원하는 메서드는 {@code Allow} 헤더로 알린다. */
+  @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+  public ResponseEntity<ErrorResponse> handleMethodNotSupported(
+      HttpRequestMethodNotSupportedException e) {
+    return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+        .headers(e.getHeaders())
+        .body(ErrorResponse.of(ErrorCode.METHOD_NOT_ALLOWED, e.getMessage()));
+  }
+
+  /** 클라이언트가 응답을 받기 전에 연결을 끊었다. 서버 오류가 아니고 응답을 받을 상대도 없으므로 아무것도 쓰지 않는다. */
+  @ExceptionHandler(AsyncRequestNotUsableException.class)
+  public void handleClientDisconnected(AsyncRequestNotUsableException e) {
+    log.debug("Client disconnected: {}", e.getMessage());
   }
 
   /** 위 어떤 핸들러에도 걸리지 않은 예외. 스택은 로그에만 남긴다. */
