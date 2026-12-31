@@ -77,8 +77,8 @@
 | # | PR | 내용 | 비고 |
 |---|-----|------|------|
 | 4-1 | Queue 도메인 모델 | `QueueEntry`, `QueuePosition`, 대기열 상태 정의 | 순수 도메인 로직 |
-| 4-2 | Queue Redis Adapter | Sorted Set 기반 대기열 구현, 진입·이탈·순번 조회 | `ZADD`, `ZRANK`, `ZREM` |
-| 4-3 | Queue Use Case + 통과 제어 | `EnterQueueUseCase`, `CheckQueueUseCase`, N명씩 통과시키는 스케줄러 | 처리량 조절 가능 |
+| 4-2 | Queue Redis Adapter | Sorted Set 기반 대기열 구현, 진입·이탈·순번 조회 | Lua 스크립트로 원자적 처리 (ADR-005) |
+| 4-3 | Queue Use Case + 통과 제어 | `EnterQueueUseCase`, `CheckQueueUseCase`, 정원 안에서 최대 N명씩 통과시키는 스케줄러 | 동시 통과 인원 상한 (ADR-005) |
 | 4-4 | Queue REST Controller + SSE/Polling | 대기열 진입 API, 순번 확인 (SSE or Polling) | `POST /api/v1/queue/enter` |
 | 4-5 | Queue 통합 테스트 | 대기열 진입 → 순번 확인 → 통과 흐름 | Redis Testcontainer |
 
@@ -97,6 +97,14 @@
 | 5-5 | Reservation REST Controller | 예매 생성·조회·취소 API | `POST /api/v1/reservations` |
 | 5-6 | Reservation 홀드 만료 처리 | 스케줄러 or Redis Keyspace Notification으로 만료 감지 → 재고 복원 | 자동 롤백 흐름 |
 | 5-7 | Reservation 통합 테스트 | 홀드 생성 → 만료 → 재고 복원 E2E, 중복 요청 차단 테스트 | 시간 제어 필요 |
+
+**대기열 연동 시 지킬 점** (ADR-005의 통과 상태를 쓰는 쪽)
+
+- **자리 반납에 `leave`를 쓰지 않는다.** `leave`는 그 사이 다시 진입한 사용자의 대기 항목까지 지운다. `admitted`만 다루고, 저장된 만료 시각이 일치할 때만 지우는 전용 스크립트를 쓴다.
+- **상태 조회가 통과 만료 시각을 돌려줘야 한다.** 위 반납 스크립트의 토큰이자, 화면의 남은 시간 표시에 쓴다.
+- **통과 확인과 예매를 나누지 않는다.** 확인한 뒤 예매하기 전에 만료될 수 있다. 통과 상태를 검증하고 만료를 연장하는 원자적 연산 하나로 자리를 확보한다.
+- **반납은 커밋 후에 한다.** 반납이 실패해도 판매를 롤백하지 않는다. 남은 자리는 만료로 정리된다.
+- **예매할 때 이벤트 상태를 다시 확인한다.** 진입한 뒤에 판매가 중단됐을 수 있다.
 
 ---
 

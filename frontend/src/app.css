@@ -1,0 +1,180 @@
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+
+:root {
+	color-scheme: light dark;
+
+	--floor: light-dark(#e2e5e0, #151614);
+	--ink: light-dark(#171916, #eef0ea);
+	--ink-soft: light-dark(#4b5048, #a9aea3);
+	--seam: light-dark(#b4b9af, #3c3f39);
+	--blank-tape: light-dark(#6a7066, #8b9085);
+	--on-tape: light-dark(#ffffff, #151614);
+
+	--gutter: clamp(1.25rem, 5vw, 4rem);
+
+	/* 손으로 뜯은 테이프의 양 끝 */
+	--torn: polygon(
+		0 0,
+		5px 16%,
+		1px 34%,
+		6px 52%,
+		2px 70%,
+		5px 86%,
+		1px 100%,
+		calc(100% - 4px) 100%,
+		100% 82%,
+		calc(100% - 6px) 64%,
+		calc(100% - 1px) 46%,
+		calc(100% - 5px) 28%,
+		100% 12%,
+		calc(100% - 3px) 0
+	);
+}
+
+[data-tape] {
+	--tape: var(--blank-tape);
+}
+[data-tape='red'] {
+	--tape: light-dark(#bf1722, #ff6a5e);
+}
+[data-tape='orange'] {
+	--tape: light-dark(#a84300, #ff9633);
+}
+[data-tape='green'] {
+	--tape: light-dark(#0a6b3d, #3fd487);
+}
+[data-tape='blue'] {
+	--tape: light-dark(#0c5a9e, #62b8ff);
+}
+[data-tape='pink'] {
+	--tape: light-dark(#b3185f, #ff7ab3);
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--floor);
+	color: var(--ink);
+	font-family: 'Pretendard Variable', Pretendard, sans-serif;
+	font-size: 1.0625rem;
+	line-height: 1.6;
+	word-break: keep-all;
+	overflow-wrap: anywhere;
+	-webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+p,
+dl,
+dd,
+ul {
+	margin: 0;
+	padding: 0;
+}
+
+h1,
+h2 {
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+
+a {
+	color: inherit;
+}
+
+button {
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+
+button:disabled {
+	cursor: default;
+}
+
+:focus-visible {
+	outline: 3px solid var(--ink);
+	outline-offset: 3px;
+}
+
+/* 다시 읽히도록 스크립트로 포커스를 옮기는 제목 */
+[tabindex='-1']:focus {
+	outline: none;
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* 테이프 위에 쓴 글씨. 잘라 낸 모양이 포커스 표시까지 자르지 않도록 배경만 따로 깐다. */
+.tape-button,
+.tape-label {
+	position: relative;
+	isolation: isolate;
+	color: var(--on-tape);
+}
+
+.tape-button::before,
+.tape-label::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: var(--tape, var(--ink));
+	clip-path: var(--torn);
+}
+
+.tape-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 3.5rem;
+	padding: 0.75rem 2rem;
+	border: 0;
+	background: none;
+	font-size: 1.125rem;
+	font-weight: 700;
+	text-decoration: none;
+}
+
+/* 터치 화면에서는 누른 뒤에도 hover가 남는다 */
+@media (hover: hover) {
+	.tape-button:hover:not(:disabled) {
+		color: var(--floor);
+	}
+
+	.tape-button:hover:not(:disabled)::before {
+		background: var(--ink);
+	}
+}
+
+.tape-button:disabled::before {
+	background: var(--blank-tape);
+}
+
+.text-button {
+	min-height: 2.75rem;
+	padding: 0.5rem 0;
+	border: 0;
+	background: none;
+	font-weight: 600;
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.3em;
+}
+
+.text-button:hover {
+	text-decoration-thickness: 3px;
+}

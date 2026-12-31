@@ -7,9 +7,12 @@ import com.flashticket.application.port.in.inventory.CreateInventoryUseCase.Crea
 import com.flashticket.application.port.in.inventory.DeductStockUseCase;
 import com.flashticket.application.port.in.inventory.DeductStockUseCase.DeductStockCommand;
 import com.flashticket.application.port.in.inventory.GetInventoryUseCase;
+import com.flashticket.application.port.out.event.EventRepositoryPort;
+import com.flashticket.domain.event.EventStatus;
 import com.flashticket.domain.inventory.Inventory;
 import com.flashticket.global.exception.ApiException;
 import com.flashticket.global.exception.ErrorCode;
+import com.flashticket.support.EventFixture;
 import com.flashticket.support.IntegrationTest;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -30,6 +33,7 @@ class InventoryConcurrencyTest {
   @Autowired private CreateInventoryUseCase createInventoryUseCase;
   @Autowired private DeductStockUseCase deductStockUseCase;
   @Autowired private GetInventoryUseCase getInventoryUseCase;
+  @Autowired private EventRepositoryPort eventRepositoryPort;
 
   @Test
   @DisplayName("100명이 동시에 1장씩 차감 — 100장 재고에서 정확히 0장 남아야 한다")
@@ -37,7 +41,7 @@ class InventoryConcurrencyTest {
     // Given
     int totalStock = 100;
     int threadCount = 100;
-    long eventId = 1001L;
+    long eventId = createEvent();
     String seatCategory = "VIP";
 
     createInventoryUseCase.createInventory(
@@ -86,7 +90,7 @@ class InventoryConcurrencyTest {
     // Given
     int totalStock = 100;
     int threadCount = 200;
-    long eventId = 1002L;
+    long eventId = createEvent();
     String seatCategory = "STANDARD";
 
     createInventoryUseCase.createInventory(
@@ -135,7 +139,7 @@ class InventoryConcurrencyTest {
     // Given
     int totalStock = 10;
     int threadCount = 50;
-    long eventId = 1003L;
+    long eventId = createEvent();
     String seatCategory = "ECONOMY";
 
     createInventoryUseCase.createInventory(
@@ -172,5 +176,9 @@ class InventoryConcurrencyTest {
     Inventory inventory = getInventoryUseCase.getInventory(eventId, seatCategory);
     assertThat(inventory.getStock().remainingQuantity()).isGreaterThanOrEqualTo(0);
     assertThat(successCount.get()).isLessThanOrEqualTo(totalStock);
+  }
+
+  private long createEvent() {
+    return eventRepositoryPort.save(EventFixture.event(EventStatus.PUBLISHED)).getId();
   }
 }

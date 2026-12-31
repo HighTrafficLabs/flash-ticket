@@ -9,11 +9,14 @@ import static org.mockito.BDDMockito.then;
 import com.flashticket.application.port.in.inventory.CreateInventoryUseCase.CreateInventoryCommand;
 import com.flashticket.application.port.in.inventory.DeductStockUseCase.DeductStockCommand;
 import com.flashticket.application.port.in.inventory.RestoreStockUseCase.RestoreStockCommand;
+import com.flashticket.application.port.out.event.EventRepositoryPort;
 import com.flashticket.application.port.out.inventory.InventoryRepositoryPort;
+import com.flashticket.domain.event.EventStatus;
 import com.flashticket.domain.inventory.Inventory;
 import com.flashticket.domain.inventory.Stock;
 import com.flashticket.global.exception.ApiException;
 import com.flashticket.global.exception.ErrorCode;
+import com.flashticket.support.EventFixture;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,12 +33,16 @@ class InventoryServiceTest {
 
   @Mock private InventoryRepositoryPort inventoryRepositoryPort;
 
+  @Mock private EventRepositoryPort eventRepositoryPort;
+
   private InventoryService inventoryService;
 
   @BeforeEach
   void setUp() {
     MockitoAnnotations.openMocks(this);
-    inventoryService = new InventoryService(inventoryRepositoryPort);
+    inventoryService = new InventoryService(inventoryRepositoryPort, eventRepositoryPort);
+    given(eventRepositoryPort.findById(1L))
+        .willReturn(Optional.of(EventFixture.event(EventStatus.PUBLISHED).withId(1L)));
   }
 
   @Test
@@ -54,6 +61,19 @@ class InventoryServiceTest {
     assertThat(result.getEventId()).isEqualTo(1L);
     assertThat(result.getSeatCategory()).isEqualTo("VIP");
     assertThat(result.getStock().totalQuantity()).isEqualTo(500);
+  }
+
+  @Test
+  @DisplayName("존재하지 않는 이벤트에 재고를 생성하면 NOT_FOUND ApiException을 던지고 저장하지 않는다")
+  void createInventory_whenEventMissing_throwsApiException() {
+    CreateInventoryCommand command = new CreateInventoryCommand(99L, "VIP", 500);
+    given(eventRepositoryPort.findById(99L)).willReturn(Optional.empty());
+
+    assertThatThrownBy(() -> inventoryService.createInventory(command))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+    then(inventoryRepositoryPort).shouldHaveNoInteractions();
   }
 
   @Test

@@ -68,7 +68,8 @@ class EventControllerTest {
                     """))
         .andExpect(status().isCreated())
         .andExpect(header().string("Location", "/api/v1/events/1"))
-        .andExpect(jsonPath("$.id").value(1L))
+        .andExpect(jsonPath("$.id").isString())
+        .andExpect(jsonPath("$.id").value("1"))
         .andExpect(jsonPath("$.title").value("콘서트"))
         .andExpect(jsonPath("$.status").value("PUBLISHED"));
 
@@ -114,7 +115,8 @@ class EventControllerTest {
     mockMvc
         .perform(get("/api/v1/events/1").accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.id").value(1L))
+        .andExpect(jsonPath("$.id").isString())
+        .andExpect(jsonPath("$.id").value("1"))
         .andExpect(jsonPath("$.title").value("콘서트"))
         .andExpect(jsonPath("$.status").value("PUBLISHED"));
   }
@@ -149,9 +151,10 @@ class EventControllerTest {
                 .param("size", "20")
                 .accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.content[0].id").value(1L))
+        .andExpect(jsonPath("$.content[0].id").isString())
+        .andExpect(jsonPath("$.content[0].id").value("1"))
         .andExpect(jsonPath("$.content[0].title").value("콘서트A"))
-        .andExpect(jsonPath("$.content[1].id").value(2L))
+        .andExpect(jsonPath("$.content[1].id").value("2"))
         .andExpect(jsonPath("$.content[1].title").value("콘서트B"))
         .andExpect(jsonPath("$.totalElements").value(2))
         .andExpect(jsonPath("$.totalPages").value(1));

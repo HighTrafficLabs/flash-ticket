@@ -12,7 +12,7 @@
 |------|------|------|
 | **Event** | 등록·조회 API, 상세 조회 Redis 캐시 | 구현 |
 | **Inventory** | 비관적 락(`SELECT ... FOR UPDATE`) 기반 차감·복원 | 구현 |
-| **Queue** | Redis Sorted Set 대기열, 순번 조회, SSE 상태 전달 | 구현 |
+| **Queue** | Redis Sorted Set 대기열, 정원 기반 통과 처리, 순번 조회, SSE 상태 전달 | 구현 |
 | **Reservation** | TTL 임시 홀드, 멱등성 키, 대기열 통과 여부 확인 | 예정 |
 | **Order · Payment** | 주문 확정, 결제 상태 관리 | 예정 |
 | **Kafka 후처리** | 알림·로깅 비동기 분리 | 예정 |
@@ -131,9 +131,10 @@ event → queue → inventory → reservation → order → payment
 
 ### 동시성 제어
 - 재고 차감·복원은 DB 비관적 락으로 보호
-- 대기열 진입은 `ZADD NX`, 통과 처리는 `ZPOPMIN`으로 원자적으로 처리
+- 대기열 진입·통과·이탈은 각각 Lua 스크립트 하나로 원자적으로 처리하고, 순서는 `INCR` 번호표로 결정
 - 멱등성 키를 통한 중복 요청 방어 (예정)
-- 대기열 스케줄러는 현재 단일 인스턴스 실행을 전제로 함 ([ADR-004](docs/ADR.md))
+- 동시 통과 인원은 이벤트별 정원을 넘지 않으며, 스케줄러가 여러 인스턴스에서 실행돼도 유지됨 ([ADR-005](docs/ADR.md))
+- Redis 장애 시 대기열은 진입을 허용하지 않고 503을 반환 (fail-closed)
 
 ### 성능
 - N+1 쿼리 방지
@@ -174,6 +175,25 @@ docker compose up -d --wait postgres redis
 | Redis | 16379 | `FLASH_REDIS_PORT` |
 
 DB 스키마는 애플리케이션 기동 시 Flyway가 `src/main/resources/db/migration`의 스크립트로 생성합니다.
+
+### 프론트엔드
+
+`frontend/`에 SvelteKit 3으로 만든 예매 화면이 있습니다. 공연 목록과 상세, 대기실, 입장 화면까지 동작하며 좌석 선택은 아직 없습니다. Node 24가 필요합니다.
+
+```bash
+cd frontend
+npm ci
+npm run dev          # http://localhost:5173, /api는 localhost:8080으로 전달
+
+npm run check        # 타입 검사
+npm run lint         # Prettier, ESLint
+npm run test:unit -- --run
+
+npx playwright install chromium   # 처음 한 번
+npm run test:e2e     # 백엔드 없이 가짜 서버로 실행
+```
+
+다른 주소의 백엔드에 붙이려면 `BACKEND_URL=http://localhost:18080 npm run dev`처럼 실행합니다. `npm run build`는 정적 파일을 `frontend/build`에 만듭니다. 배포할 때는 없는 경로를 `200.html`로 돌려주고, `/api`는 같은 도메인에서 백엔드로 넘겨야 합니다. 순번을 SSE로 받으므로 프록시의 응답 버퍼링도 꺼야 합니다.
 
 ---
 

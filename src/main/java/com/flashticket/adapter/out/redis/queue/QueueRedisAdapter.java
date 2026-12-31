@@ -2,36 +2,59 @@ package com.flashticket.adapter.out.redis.queue;
 
 import com.flashticket.application.port.out.queue.QueueRepositoryPort;
 import com.flashticket.domain.queue.QueueEntry;
-import com.flashticket.domain.queue.QueuePosition;
-import com.flashticket.domain.queue.QueueStatus;
+import com.flashticket.global.exception.ApiException;
+import com.flashticket.global.exception.ErrorCode;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.HashSet;
+import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 /**
- * 대기열 포트의 Redis Sorted Set 구현체.
+ * 대기열 포트의 Redis 구현체.
  *
- * <p>Redis key: {@code queue:{eventId}} — Sorted Set, member = userId, score = enteredAt(epoch
- * millis). Redis 장애 시에도 비즈니스 로직을 막지 않는다 (fail-open).
+ * <p>이벤트마다 아래 키를 쓴다. 해시 태그 {@code {eventId}}가 같으므로 한 스크립트가 다루는 키는 항상 같은 클러스터 슬롯에 있다.
+ *
+ * <ul>
+ *   <li>{@code queue:{eventId}:waiting} — 대기자 Sorted Set, score = 번호표
+ *   <li>{@code queue:{eventId}:admitted} — 통과자 Sorted Set, score = 만료 시각(epoch millis)
+ *   <li>{@code queue:{eventId}:seq} — 번호표 카운터
+ * </ul>
+ *
+ * <p>상태를 바꾸는 연산은 Lua 스크립트로 원자적으로 처리하므로 여러 인스턴스가 동시에 호출해도 안전하다.
+ *
+ * <p>대기열은 fail-closed다. Redis 장애를 "대기열에 없음"이나 "중복 진입"으로 바꾸면 사용자가 잘못된 안내를 받으므로 {@link
+ * ErrorCode#QUEUE_UNAVAILABLE}로 알린다.
  */
 @Component
 public class QueueRedisAdapter implements QueueRepositoryPort {
 
   private static final Logger log = LoggerFactory.getLogger(QueueRedisAdapter.class);
-  private static final String KEY_PREFIX = "queue:";
   private static final String ACTIVE_EVENTS_KEY = "queue:events";
-  private static final String ELIGIBLE_KEY_PREFIX = "queue:eligible:";
 
-  /** 1인당 예상 처리 시간 (초). */
-  private static final long SECONDS_PER_PERSON = 5L;
+  private static final RedisScript<Long> ENTER_SCRIPT = script("queue-enter.lua", Long.class);
+  private static final RedisScript<Long> ADMIT_SCRIPT = script("queue-admit.lua", Long.class);
+  private static final RedisScript<Long> LEAVE_SCRIPT = script("queue-leave.lua", Long.class);
+
+  @SuppressWarnings("rawtypes")
+  private static final RedisScript<List> STATUS_SCRIPT = script("queue-status.lua", List.class);
+
+  /** {@code queue-enter.lua}가 순번 대신 돌려주는 코드. */
+  private static final long ALREADY_WAITING = -1L;
+
+  private static final long ALREADY_ADMITTED = -2L;
 
   private final StringRedisTemplate redisTemplate;
 
@@ -42,175 +65,118 @@ public class QueueRedisAdapter implements QueueRepositoryPort {
   /**
    * {@inheritDoc}
    *
-   * <p>내부적으로 {@code ZADD NX}를 사용하여 중복 진입을 방지한다.
+   * <p>활성 이벤트 등록은 다른 슬롯의 키라 스크립트에 넣을 수 없다. 스크립트보다 먼저 실행해, 도중에 실패하더라도 스케줄러가 모르는 대기자가 생기지 않게 한다.
    */
   @Override
-  public boolean enter(QueueEntry entry) {
-    try {
-      String key = buildKey(entry.getEventId());
-      String member = String.valueOf(entry.getUserId());
-      double score = entry.getEnteredAt();
-
-      Boolean added = redisTemplate.opsForZSet().addIfAbsent(key, member, score);
-      if (Boolean.TRUE.equals(added)) {
-        redisTemplate.opsForSet().add(ACTIVE_EVENTS_KEY, String.valueOf(entry.getEventId()));
-      }
-      return Boolean.TRUE.equals(added);
-    } catch (Exception e) {
-      log.warn(
-          "Redis queue enter failed for event {} user {}: {}",
-          entry.getEventId(),
-          entry.getUserId(),
-          e.getMessage());
-      return false;
+  public EnterResult enter(QueueEntry entry) {
+    Long eventId = entry.getEventId();
+    long result =
+        translateFailure(
+            "enter for event " + eventId,
+            () -> {
+              redisTemplate.opsForSet().add(ACTIVE_EVENTS_KEY, eventId.toString());
+              return redisTemplate.execute(
+                  ENTER_SCRIPT,
+                  List.of(waitingKey(eventId), admittedKey(eventId), seqKey(eventId)),
+                  entry.getUserId().toString(),
+                  Long.toString(entry.getEnteredAt()));
+            });
+    if (result == ALREADY_WAITING) {
+      return new EnterResult.AlreadyWaiting();
     }
+    if (result == ALREADY_ADMITTED) {
+      return new EnterResult.AlreadyAdmitted();
+    }
+    return new EnterResult.Entered(result);
   }
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>ZRANK로 0-based 순번을 조회하고, ZCARD로 전체 대기 인원을 계산한다. 예상 대기 시간은 {@code rank *
-   * SECONDS_PER_PERSON}으로 추정한다.
-   */
+  /** {@inheritDoc} */
   @Override
-  public Optional<QueuePosition> getPosition(Long eventId, Long userId) {
-    try {
-      String key = buildKey(eventId);
-      String member = String.valueOf(userId);
-
-      Long rank = redisTemplate.opsForZSet().rank(key, member);
-      if (rank == null) {
-        return Optional.empty();
-      }
-
-      Long totalWaiting = redisTemplate.opsForZSet().zCard(key);
-      long total = totalWaiting != null ? totalWaiting : 0L;
-      long estimatedWaitSeconds = rank * SECONDS_PER_PERSON;
-
-      return Optional.of(new QueuePosition(rank, total, estimatedWaitSeconds));
-    } catch (Exception e) {
-      log.warn(
-          "Redis queue getPosition failed for event {} user {}: {}",
-          eventId,
-          userId,
-          e.getMessage());
-      return Optional.empty();
-    }
+  public QueueLookup find(Long eventId, Long userId, Instant now) {
+    List<?> result =
+        translateFailure(
+            "find for event " + eventId,
+            () ->
+                redisTemplate.execute(
+                    STATUS_SCRIPT,
+                    List.of(waitingKey(eventId), admittedKey(eventId)),
+                    userId.toString(),
+                    Long.toString(now.toEpochMilli())));
+    String state = (String) result.getFirst();
+    return switch (state) {
+      case "ADMITTED" -> new QueueLookup.Admitted();
+      case "WAITING" -> new QueueLookup.Waiting((Long) result.get(1), (Long) result.get(2));
+      case "ABSENT" -> new QueueLookup.Absent();
+      default -> throw new IllegalStateException("Unknown queue state: " + state);
+    };
   }
 
   /** {@inheritDoc} */
   @Override
   public void leave(Long eventId, Long userId) {
-    try {
-      redisTemplate.opsForZSet().remove(buildKey(eventId), String.valueOf(userId));
-    } catch (Exception e) {
-      log.warn(
-          "Redis queue leave failed for event {} user {}: {}", eventId, userId, e.getMessage());
-    }
-  }
-
-  /**
-   * {@inheritDoc}
-   *
-   * <p>{@code ZPOPMIN}으로 score(enteredAt) 기준 오름차순 상위 N개를 원자적으로 꺼낸다.
-   *
-   * <p><b>주의:</b> 이 메서드는 단일 인스턴스 스케줄러에서 호출되어야 한다. 여러 인스턴스가 동시에 호출하면 {@code ZPOPMIN} 자체는 원자적이지만 중복
-   * 통과 처리가 발생할 수 있다. 분산 환경에서는 ShedLock 등으로 스케줄러를 단일 인스턴스로 제한하거나 Lua 스크립트로 원자적 처리가 필요하다.
-   */
-  @Override
-  public List<QueueEntry> pollTopN(Long eventId, int count) {
-    try {
-      String key = buildKey(eventId);
-      Set<TypedTuple<String>> popped = redisTemplate.opsForZSet().popMin(key, count);
-      if (popped == null || popped.isEmpty()) {
-        return List.of();
-      }
-
-      List<QueueEntry> result = new ArrayList<>(popped.size());
-      for (TypedTuple<String> tuple : popped) {
-        Long userId = Long.valueOf(tuple.getValue());
-        long enteredAt = tuple.getScore() != null ? tuple.getScore().longValue() : 0L;
-        result.add(QueueEntry.reconstitute(eventId, userId, QueueStatus.ELIGIBLE, enteredAt, null));
-      }
-      return result;
-    } catch (Exception e) {
-      log.warn("Redis queue pollTopN failed for event {}: {}", eventId, e.getMessage());
-      return List.of();
-    }
+    translateFailure(
+        "leave for event " + eventId,
+        () ->
+            redisTemplate.execute(
+                LEAVE_SCRIPT,
+                List.of(waitingKey(eventId), admittedKey(eventId)),
+                userId.toString()));
   }
 
   /** {@inheritDoc} */
   @Override
-  public long countWaiting(Long eventId) {
-    try {
-      Long count = redisTemplate.opsForZSet().zCard(buildKey(eventId));
-      return count != null ? count : 0L;
-    } catch (Exception e) {
-      log.warn("Redis queue countWaiting failed for event {}: {}", eventId, e.getMessage());
-      return 0L;
-    }
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public boolean isInQueue(Long eventId, Long userId) {
-    try {
-      Double score = redisTemplate.opsForZSet().score(buildKey(eventId), String.valueOf(userId));
-      return score != null;
-    } catch (Exception e) {
-      log.warn(
-          "Redis queue isInQueue failed for event {} user {}: {}", eventId, userId, e.getMessage());
-      return false;
-    }
+  public int admit(Long eventId, int capacity, int batchSize, Instant now, Duration ttl) {
+    return translateFailure(
+            "admit for event " + eventId,
+            () ->
+                redisTemplate.execute(
+                    ADMIT_SCRIPT,
+                    List.of(waitingKey(eventId), admittedKey(eventId)),
+                    Long.toString(now.toEpochMilli()),
+                    Long.toString(now.plus(ttl).toEpochMilli()),
+                    Integer.toString(capacity),
+                    Integer.toString(batchSize)))
+        .intValue();
   }
 
   /** {@inheritDoc} */
   @Override
   public Set<Long> getActiveQueueEventIds() {
+    Set<String> members =
+        translateFailure(
+            "getActiveQueueEventIds", () -> redisTemplate.opsForSet().members(ACTIVE_EVENTS_KEY));
+    return members.stream().map(Long::valueOf).collect(Collectors.toSet());
+  }
+
+  private static <T> T translateFailure(String operation, Supplier<T> command) {
     try {
-      Set<String> members = redisTemplate.opsForSet().members(ACTIVE_EVENTS_KEY);
-      if (members == null || members.isEmpty()) {
-        return Set.of();
-      }
-      Set<Long> result = new HashSet<>(members.size());
-      for (String member : members) {
-        result.add(Long.valueOf(member));
-      }
-      return result;
-    } catch (Exception e) {
-      log.warn("Redis getActiveQueueEventIds failed: {}", e.getMessage());
-      return Set.of();
+      return command.get();
+    } catch (DataAccessException e) {
+      log.warn("Redis queue {} failed: {}", operation, e.getMessage());
+      throw new ApiException(ErrorCode.QUEUE_UNAVAILABLE, "Queue is temporarily unavailable", e);
     }
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public void markEligible(Long eventId, Long userId, long ttlSeconds) {
+  /** 리소스를 그대로 넘기면 실행할 때마다 락을 잡고 파일 변경 여부를 확인하므로, 본문을 한 번만 읽어 넘긴다. */
+  private static <T> RedisScript<T> script(String fileName, Class<T> resultType) {
     try {
-      String key = buildEligibleKey(eventId, userId);
-      redisTemplate.opsForValue().set(key, "1", Duration.ofSeconds(ttlSeconds));
-    } catch (Exception e) {
-      log.warn(
-          "Redis markEligible failed for event {} user {}: {}", eventId, userId, e.getMessage());
+      String body =
+          new ClassPathResource("redis/" + fileName).getContentAsString(StandardCharsets.UTF_8);
+      return new DefaultRedisScript<>(body, resultType);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
     }
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public boolean isEligible(Long eventId, Long userId) {
-    try {
-      return Boolean.TRUE.equals(redisTemplate.hasKey(buildEligibleKey(eventId, userId)));
-    } catch (Exception e) {
-      log.warn("Redis isEligible failed for event {} user {}: {}", eventId, userId, e.getMessage());
-      return false;
-    }
+  private static String waitingKey(Long eventId) {
+    return "queue:{" + eventId + "}:waiting";
   }
 
-  private String buildKey(Long eventId) {
-    return KEY_PREFIX + eventId;
+  private static String admittedKey(Long eventId) {
+    return "queue:{" + eventId + "}:admitted";
   }
 
-  private String buildEligibleKey(Long eventId, Long userId) {
-    return ELIGIBLE_KEY_PREFIX + eventId + ":" + userId;
+  private static String seqKey(Long eventId) {
+    return "queue:{" + eventId + "}:seq";
   }
 }
