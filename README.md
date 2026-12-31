@@ -1,8 +1,24 @@
 # ⚡ Flash Ticket
 
-> 대규모 트래픽을 견디는 선착순 티켓 예매 플랫폼
+> 요청이 몰리는 상황을 가정하고 만드는 선착순 티켓 예매 플랫폼 (개발 중)
 
 수만 명이 동시에 몰리는 티켓팅 환경에서도 **중복 예매 없이**, **재고 정합성을 보장**하며, **안정적으로 동작**하는 것을 목표로 합니다.
+
+---
+
+## 구현 현황
+
+| 단계 | 내용 | 상태 |
+|------|------|------|
+| **Event** | 등록·조회 API, 상세 조회 Redis 캐시 | 구현 |
+| **Inventory** | 비관적 락(`SELECT ... FOR UPDATE`) 기반 차감·복원 | 구현 |
+| **Queue** | Redis Sorted Set 대기열, 순번 조회, SSE 상태 전달 | 구현 |
+| **Reservation** | TTL 임시 홀드, 멱등성 키, 대기열 통과 여부 확인 | 예정 |
+| **Order · Payment** | 주문 확정, 결제 상태 관리 | 예정 |
+| **Kafka 후처리** | 알림·로깅 비동기 분리 | 예정 |
+| **관측성 · 부하 테스트** | 메트릭 수집, k6 시나리오 측정 | 예정 |
+
+부하 테스트 전이므로 처리량은 아직 측정하지 않았습니다. 세부 계획은 [작업 계획](docs/WORK_PLAN.md), 설계 결정은 [ADR](docs/ADR.md)에 있습니다.
 
 ---
 
@@ -28,7 +44,7 @@
 | **Build** | Gradle |
 | **Database** | PostgreSQL |
 | **Cache / 분산 조율** | Redis |
-| **Messaging** | Apache Kafka |
+| **Messaging** | Apache Kafka (예정) |
 | **Testing** | JUnit 5, Testcontainers |
 
 ---
@@ -81,11 +97,13 @@
   ══════════════════════════════════════════════════════════════
 ```
 
+> 목표 구조입니다. Kafka 어댑터와 예매·주문·결제, 멱등성 키·임시 홀드는 아직 구현 전입니다.
+
 ### 왜 헥사고날인가?
 
 - **도메인 보호** — 비즈니스 로직이 Redis, Kafka, JPA 등 인프라 기술에 의존하지 않음
 - **테스트 용이성** — 포트를 Mock으로 교체해 도메인 로직만 빠르게 단위 테스트
-- **인프라 교체 자유** — Redis → Memcached, Kafka → RabbitMQ 등 어댑터만 교체하면 끝
+- **인프라 교체 자유** — Redis → Memcached, Kafka → RabbitMQ 등 어댑터만 교체
 - **의존성 방향 통일** — 모든 의존성이 바깥에서 안쪽(도메인)으로 향함
 
 ### 핵심 도메인
@@ -96,10 +114,10 @@ event → queue → inventory → reservation → order → payment
 
 - **Event** — 공연·경기 등 이벤트 정보
 - **Queue** — Redis 기반 대기열 관리
-- **Inventory** — 좌석·티켓 재고 관리 (원자적 차감)
-- **Reservation** — 임시 예매 홀드 (TTL 기반)
-- **Order** — 확정 주문 생성
-- **Payment** — 결제 처리 및 검증
+- **Inventory** — 좌석·티켓 재고 관리 (비관적 락 기반 차감)
+- **Reservation** (예정) — 임시 예매 홀드 (TTL 기반)
+- **Order** (예정) — 확정 주문 생성
+- **Payment** (예정) — 결제 처리 및 검증
 
 ---
 
@@ -109,19 +127,19 @@ event → queue → inventory → reservation → order → payment
 - **Domain** — 순수 자바, 프레임워크 어노테이션 금지, 외부 의존 없음
 - **Application (Ports)** — Use Case 인터페이스(inbound) + Repository 인터페이스(outbound)
 - **Adapter (Inbound)** — REST Controller, 요청/응답 DTO 변환
-- **Adapter (Outbound)** — JPA Repository, Redis Client, Kafka Producer 구현체
+- **Adapter (Outbound)** — JPA Repository, Redis Client 구현체 (Kafka Producer 예정)
 
 ### 동시성 제어
-- Redis 원자적 연산으로 대기열·재고 관리
-- DB 레벨 락으로 크리티컬 섹션 보호
-- 멱등성 키를 통한 중복 요청 방어
-- 단일 노드를 가정하지 않는 분산 환경 설계
+- 재고 차감·복원은 DB 비관적 락으로 보호
+- 대기열 진입은 `ZADD NX`, 통과 처리는 `ZPOPMIN`으로 원자적으로 처리
+- 멱등성 키를 통한 중복 요청 방어 (예정)
+- 대기열 스케줄러는 현재 단일 인스턴스 실행을 전제로 함 ([ADR-004](docs/ADR.md))
 
 ### 성능
 - N+1 쿼리 방지
 - 핫 데이터 캐싱 (이벤트 상세 등)
 - 페이지네이션 필수 적용
-- 비핵심 작업은 Kafka를 통한 비동기 처리
+- 비핵심 작업은 Kafka를 통한 비동기 처리 (예정)
 
 ---
 
@@ -150,38 +168,26 @@ docker-compose up -d
 
 ---
 
-## 프로젝트 구조 (예정)
+## 프로젝트 구조
 
 ```
 src/main/java/com/flashticket/
-│
-├── domain/                          # DOMAIN CORE (순수 자바)
+├── domain/                  # 순수 자바 도메인 모델
 │   ├── event/
-│   │   ├── model/                   #   엔티티, VO, 도메인 이벤트
-│   │   └── service/                 #   도메인 서비스
-│   ├── queue/
 │   ├── inventory/
-│   ├── reservation/
-│   ├── order/
-│   └── payment/
-│
-├── application/                     # APPLICATION LAYER (포트 + 유스케이스)
-│   ├── port/
-│   │   ├── in/                      #   Inbound Port (Use Case 인터페이스)
-│   │   └── out/                     #   Outbound Port (Repository 인터페이스)
-│   └── service/                     #   유스케이스 구현체 (포트 조합)
-│
-├── adapter/                         # ADAPTER LAYER (외부 세계와의 접점)
-│   ├── in/
-│   │   └── web/                     #   REST Controller, Request/Response DTO
+│   └── queue/
+├── application/
+│   ├── port/in/             # Use Case 인터페이스
+│   ├── port/out/            # Repository·캐시·ID 생성 인터페이스
+│   └── service/             # 유스케이스 구현체
+├── adapter/
+│   ├── in/web/              # REST Controller, DTO
+│   ├── in/scheduler/        # 대기열 통과 스케줄러
 │   └── out/
-│       ├── persistence/             #   JPA Entity, Repository 구현체
-│       ├── redis/                   #   Redis 어댑터 (대기열, 멱등성, 홀드)
-│       └── messaging/               #   Kafka Producer/Consumer
-│
-└── global/                          # 공통 설정, 예외, 유틸
-    ├── config/
-    └── error/
+│       ├── persistence/     # JPA Entity, Repository 구현체
+│       ├── redis/           # 이벤트 캐시, 대기열
+│       └── id/              # Snowflake ID 생성기
+└── global/exception/        # 공통 예외 처리
 ```
 
 ---
@@ -190,7 +196,7 @@ src/main/java/com/flashticket/
 
 - **단위 테스트** — 비즈니스 로직 검증
 - **통합 테스트** — Testcontainers로 실제 인프라 위에서 검증
-- **동시성 테스트** — 재고 차감, 중복 예매 등 경합 시나리오 검증
+- **동시성 테스트** — 재고 100장에 200개 스레드가 동시에 차감하는 등 경합 시나리오 검증
 - **회귀 테스트** — 버그 수정 시 반드시 재현 테스트 추가
 
 ---
