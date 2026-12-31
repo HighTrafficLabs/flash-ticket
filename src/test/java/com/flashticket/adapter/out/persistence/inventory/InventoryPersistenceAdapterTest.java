@@ -1,22 +1,27 @@
 package com.flashticket.adapter.out.persistence.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flashticket.adapter.out.id.SnowflakeIdGenerator;
 import com.flashticket.domain.inventory.Inventory;
 import com.flashticket.domain.inventory.Stock;
+import com.flashticket.support.TestcontainersConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** {@link InventoryPersistenceAdapter}의 저장·조회·비관적 락 동작을 검증하는 테스트. */
 @DataJpaTest
-@Import({InventoryPersistenceAdapter.class, SnowflakeIdGenerator.class})
+@Import({InventoryPersistenceAdapter.class, SnowflakeIdGenerator.class, TestcontainersConfig.class})
 class InventoryPersistenceAdapterTest {
 
   @Autowired private InventoryPersistenceAdapter adapter;
+  @Autowired private JdbcTemplate jdbcTemplate;
 
   @Test
   @DisplayName("재고를 저장하고 ID로 조회할 수 있다")
@@ -96,5 +101,23 @@ class InventoryPersistenceAdapterTest {
         .isPresent()
         .get()
         .satisfies(found -> assertThat(found.getStock().remainingQuantity()).isEqualTo(97));
+  }
+
+  @Test
+  @DisplayName("잔여 수량이 음수인 행은 DB 제약으로 거부된다")
+  void insertNegativeRemainingQuantity_rejectedByCheckConstraint() {
+    assertThatThrownBy(
+            () ->
+                jdbcTemplate.update(
+                    "INSERT INTO inventories"
+                        + " (id, event_id, seat_category, total_quantity, remaining_quantity)"
+                        + " VALUES (?, ?, ?, ?, ?)",
+                    1L,
+                    500L,
+                    "VIP",
+                    10,
+                    -1))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("ck_inventories_remaining_quantity");
   }
 }

@@ -1,9 +1,9 @@
 package com.flashticket;
 
+import com.flashticket.support.IntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
+@IntegrationTest
 class FlashTicketApplicationTests {
 
   @Test

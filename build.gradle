@@ -24,7 +24,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
-    runtimeOnly 'com.h2database:h2'
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'org.postgresql:postgresql'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
@@ -45,4 +46,7 @@ spotless {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // @IntegrationTest를 빠뜨린 테스트가 개발자의 실제 DB·Redis에 접속하지 못하게 막는다.
+    environment 'FLASH_POSTGRES_HOST', 'no-container.invalid'
+    environment 'FLASH_REDIS_HOST', 'no-container.invalid'
 }
