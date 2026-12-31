@@ -52,6 +52,12 @@ coverage/
 *.lcov
 test-output/
 
+# Frontend (Node)
+node_modules/
+.svelte-kit/
+playwright-report/
+test-results/
+
 # Blog drafts (published on Tistory, not tracked in git)
 docs/blog/
 docs/diagrams/

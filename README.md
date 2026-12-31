@@ -176,6 +176,25 @@ docker compose up -d --wait postgres redis
 
 DB 스키마는 애플리케이션 기동 시 Flyway가 `src/main/resources/db/migration`의 스크립트로 생성합니다.
 
+### 프론트엔드
+
+`frontend/`에 SvelteKit 3으로 만든 예매 화면이 있습니다. 공연 목록과 상세, 대기실, 입장 화면까지 동작하며 좌석 선택은 아직 없습니다. Node 24가 필요합니다.
+
+```bash
+cd frontend
+npm ci
+npm run dev          # http://localhost:5173, /api는 localhost:8080으로 전달
+
+npm run check        # 타입 검사
+npm run lint         # Prettier, ESLint
+npm run test:unit -- --run
+
+npx playwright install chromium   # 처음 한 번
+npm run test:e2e     # 백엔드 없이 가짜 서버로 실행
+```
+
+다른 주소의 백엔드에 붙이려면 `BACKEND_URL=http://localhost:18080 npm run dev`처럼 실행합니다. `npm run build`는 정적 파일을 `frontend/build`에 만듭니다. 배포할 때는 없는 경로를 `200.html`로 돌려주고, `/api`는 같은 도메인에서 백엔드로 넘겨야 합니다. 순번을 SSE로 받으므로 프록시의 응답 버퍼링도 꺼야 합니다.
+
 ---
 
 ## 프로젝트 구조
