@@ -64,4 +64,3 @@ docs/DIAGRAM_*.md
 # Local AI/editor state (do not track)
 .claude/settings.local.json
 .omc/
-pr.diff
