@@ -25,10 +25,10 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
  * <h2>HTTP 상태와 {@link ErrorCode} 매핑 요약</h2>
  *
  * <ul>
- *   <li>{@link ApiException} — {@code errorCode}별로 400 / 404 / 409 / 500 구분
+ *   <li>{@link ApiException} — {@code errorCode}별로 400 / 404 / 409 / 500 / 503 구분
  *   <li>검증 실패·잘못된 인자 — 400 {@link ErrorCode#INVALID_REQUEST}
  *   <li>도메인 불변식 위반 등 {@link IllegalStateException} — 400 {@link ErrorCode#INVALID_REQUEST}
- *   <li>{@link DataIntegrityViolationException} — 원인이 유니크/중복 키로 판별되면 409 {@link
+ *   <li>{@link DataIntegrityViolationException} — 원인이 유니크 위반이면 409 {@link
  *       ErrorCode#DUPLICATE_INVENTORY}, 그 외 제약 위반은 400 {@link ErrorCode#INVALID_REQUEST}
  *   <li>미처리 예외 — 500 {@link ErrorCode#INTERNAL_ERROR}
  * </ul>
@@ -49,8 +49,10 @@ public class GlobalExceptionHandler {
         switch (e.getErrorCode()) {
           case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
           case NOT_FOUND, NOT_IN_QUEUE -> HttpStatus.NOT_FOUND;
-          case INSUFFICIENT_STOCK, DUPLICATE_INVENTORY, ALREADY_IN_QUEUE -> HttpStatus.CONFLICT;
+          case INSUFFICIENT_STOCK, DUPLICATE_INVENTORY, ALREADY_IN_QUEUE, EVENT_NOT_ON_SALE ->
+              HttpStatus.CONFLICT;
           case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
+          case QUEUE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
     return ResponseEntity.status(status).body(ErrorResponse.of(e.getErrorCode(), e.getMessage()));
   }
@@ -106,15 +108,15 @@ public class GlobalExceptionHandler {
   }
 
   /**
-   * DB 무결성 위반. 예외 메시지 문자열에 의존하지 않고 {@linkplain Throwable#getCause() 원인 체인}에서 Hibernate {@link
-   * org.hibernate.exception.ConstraintViolationException} 또는 JDBC {@link SQLException#getSQLState()
-   * SQLState} {@code 23505}(PostgreSQL 등 유니크 위반)을 보면 {@link ErrorCode#DUPLICATE_INVENTORY}로 응답한다.
+   * DB 무결성 위반. {@linkplain Throwable#getCause() 원인 체인}에서 JDBC {@link SQLException#getSQLState()
+   * SQLState}가 {@code 23505}(유니크 위반)일 때만 {@link ErrorCode#DUPLICATE_INVENTORY}로 응답한다. Hibernate의 제약
+   * 위반 예외는 CHECK·외래 키 위반도 감싸므로 타입만으로 판별하지 않는다.
    */
   @ExceptionHandler(DataIntegrityViolationException.class)
   public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
       DataIntegrityViolationException e) {
     log.warn("Data integrity violation", e);
-    if (isLikelyUniqueConstraintViolation(e)) {
+    if (isUniqueConstraintViolation(e)) {
       return ResponseEntity.status(HttpStatus.CONFLICT)
           .body(ErrorResponse.of(ErrorCode.DUPLICATE_INVENTORY, "Duplicate resource"));
     }
@@ -122,12 +124,8 @@ public class GlobalExceptionHandler {
         .body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, "Data constraint violation"));
   }
 
-  /** 유니크/중복 키 위반으로 보이는 경우만 true. DB·드라이버에 따라 누락될 수 있어 필요 시 SQLState·예외 타입을 보강한다. */
-  private static boolean isLikelyUniqueConstraintViolation(DataIntegrityViolationException e) {
+  private static boolean isUniqueConstraintViolation(DataIntegrityViolationException e) {
     for (Throwable t = e; t != null; t = t.getCause()) {
-      if (t instanceof org.hibernate.exception.ConstraintViolationException) {
-        return true;
-      }
       if (t instanceof SQLException se && "23505".equals(se.getSQLState())) {
         return true;
       }

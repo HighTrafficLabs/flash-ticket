@@ -77,8 +77,8 @@
 | # | PR | 내용 | 비고 |
 |---|-----|------|------|
 | 4-1 | Queue 도메인 모델 | `QueueEntry`, `QueuePosition`, 대기열 상태 정의 | 순수 도메인 로직 |
-| 4-2 | Queue Redis Adapter | Sorted Set 기반 대기열 구현, 진입·이탈·순번 조회 | `ZADD`, `ZRANK`, `ZREM` |
-| 4-3 | Queue Use Case + 통과 제어 | `EnterQueueUseCase`, `CheckQueueUseCase`, N명씩 통과시키는 스케줄러 | 처리량 조절 가능 |
+| 4-2 | Queue Redis Adapter | Sorted Set 기반 대기열 구현, 진입·이탈·순번 조회 | Lua 스크립트로 원자적 처리 (ADR-005) |
+| 4-3 | Queue Use Case + 통과 제어 | `EnterQueueUseCase`, `CheckQueueUseCase`, 정원 안에서 최대 N명씩 통과시키는 스케줄러 | 동시 통과 인원 상한 (ADR-005) |
 | 4-4 | Queue REST Controller + SSE/Polling | 대기열 진입 API, 순번 확인 (SSE or Polling) | `POST /api/v1/queue/enter` |
 | 4-5 | Queue 통합 테스트 | 대기열 진입 → 순번 확인 → 통과 흐름 | Redis Testcontainer |
 

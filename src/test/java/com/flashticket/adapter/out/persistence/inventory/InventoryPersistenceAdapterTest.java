@@ -4,8 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flashticket.adapter.out.id.SnowflakeIdGenerator;
+import com.flashticket.adapter.out.persistence.event.EventJpaEntity;
+import com.flashticket.adapter.out.persistence.event.EventJpaRepository;
+import com.flashticket.domain.event.EventStatus;
 import com.flashticket.domain.inventory.Inventory;
 import com.flashticket.domain.inventory.Stock;
+import com.flashticket.support.EventFixture;
 import com.flashticket.support.TestcontainersConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,11 +25,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class InventoryPersistenceAdapterTest {
 
   @Autowired private InventoryPersistenceAdapter adapter;
+  @Autowired private EventJpaRepository eventJpaRepository;
   @Autowired private JdbcTemplate jdbcTemplate;
 
   @Test
   @DisplayName("재고를 저장하고 ID로 조회할 수 있다")
   void saveAndFindById() {
+    createEvent(100L);
     Inventory inventory = Inventory.create(100L, "VIP", 500);
 
     Inventory saved = adapter.save(inventory);
@@ -51,6 +57,7 @@ class InventoryPersistenceAdapterTest {
   @Test
   @DisplayName("이벤트 ID와 좌석 등급으로 조회할 수 있다")
   void findByEventIdAndSeatCategory() {
+    createEvent(200L);
     Inventory inventory = Inventory.create(200L, "GENERAL", 1000);
     adapter.save(inventory);
 
@@ -74,6 +81,7 @@ class InventoryPersistenceAdapterTest {
   @Test
   @DisplayName("비관적 락으로 재고를 조회할 수 있다")
   void findByIdForUpdate() {
+    createEvent(300L);
     Inventory saved = adapter.save(Inventory.create(300L, "VIP", 100));
 
     assertThat(adapter.findByIdForUpdate(saved.getId()))
@@ -89,6 +97,7 @@ class InventoryPersistenceAdapterTest {
   @Test
   @DisplayName("차감 후 저장하면 잔여량이 반영된다")
   void saveAfterDeduct_updatesRemainingQuantity() {
+    createEvent(400L);
     Inventory saved = adapter.save(Inventory.create(400L, "VIP", 100));
 
     Inventory deducted = saved.deduct(3);
@@ -106,6 +115,8 @@ class InventoryPersistenceAdapterTest {
   @Test
   @DisplayName("잔여 수량이 음수인 행은 DB 제약으로 거부된다")
   void insertNegativeRemainingQuantity_rejectedByCheckConstraint() {
+    createEvent(500L);
+
     assertThatThrownBy(
             () ->
                 jdbcTemplate.update(
@@ -119,5 +130,28 @@ class InventoryPersistenceAdapterTest {
                     -1))
         .isInstanceOf(DataIntegrityViolationException.class)
         .hasMessageContaining("ck_inventories_remaining_quantity");
+  }
+
+  @Test
+  @DisplayName("존재하지 않는 이벤트의 재고는 DB 외래 키로 거부된다")
+  void insertInventoryOfMissingEvent_rejectedByForeignKey() {
+    assertThatThrownBy(
+            () ->
+                jdbcTemplate.update(
+                    "INSERT INTO inventories"
+                        + " (id, event_id, seat_category, total_quantity, remaining_quantity)"
+                        + " VALUES (?, ?, ?, ?, ?)",
+                    1L,
+                    999L,
+                    "VIP",
+                    10,
+                    10))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("fk_inventories_event");
+  }
+
+  private void createEvent(long eventId) {
+    eventJpaRepository.saveAndFlush(
+        EventJpaEntity.fromDomain(EventFixture.event(EventStatus.PUBLISHED).withId(eventId)));
   }
 }

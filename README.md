@@ -12,7 +12,7 @@
 |------|------|------|
 | **Event** | 등록·조회 API, 상세 조회 Redis 캐시 | 구현 |
 | **Inventory** | 비관적 락(`SELECT ... FOR UPDATE`) 기반 차감·복원 | 구현 |
-| **Queue** | Redis Sorted Set 대기열, 순번 조회, SSE 상태 전달 | 구현 |
+| **Queue** | Redis Sorted Set 대기열, 정원 기반 통과 처리, 순번 조회, SSE 상태 전달 | 구현 |
 | **Reservation** | TTL 임시 홀드, 멱등성 키, 대기열 통과 여부 확인 | 예정 |
 | **Order · Payment** | 주문 확정, 결제 상태 관리 | 예정 |
 | **Kafka 후처리** | 알림·로깅 비동기 분리 | 예정 |
@@ -131,9 +131,10 @@ event → queue → inventory → reservation → order → payment
 
 ### 동시성 제어
 - 재고 차감·복원은 DB 비관적 락으로 보호
-- 대기열 진입은 `ZADD NX`, 통과 처리는 `ZPOPMIN`으로 원자적으로 처리
+- 대기열 진입·통과·이탈은 각각 Lua 스크립트 하나로 원자적으로 처리하고, 순서는 `INCR` 번호표로 결정
 - 멱등성 키를 통한 중복 요청 방어 (예정)
-- 대기열 스케줄러는 현재 단일 인스턴스 실행을 전제로 함 ([ADR-004](docs/ADR.md))
+- 동시 통과 인원은 이벤트별 정원을 넘지 않으며, 스케줄러가 여러 인스턴스에서 실행돼도 유지됨 ([ADR-005](docs/ADR.md))
+- Redis 장애 시 대기열은 진입을 허용하지 않고 503을 반환 (fail-closed)
 
 ### 성능
 - N+1 쿼리 방지

@@ -49,7 +49,7 @@ class EventIntegrationTest {
                         """))
             .andExpect(status().isCreated())
             .andExpect(header().exists("Location"))
-            .andExpect(jsonPath("$.id").isNumber())
+            .andExpect(jsonPath("$.id").isString())
             .andExpect(jsonPath("$.title").value("스프링 콘서트"))
             .andExpect(jsonPath("$.status").value("DRAFT"))
             .andReturn();

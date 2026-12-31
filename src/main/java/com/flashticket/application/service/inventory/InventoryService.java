@@ -4,6 +4,7 @@ import com.flashticket.application.port.in.inventory.CreateInventoryUseCase;
 import com.flashticket.application.port.in.inventory.DeductStockUseCase;
 import com.flashticket.application.port.in.inventory.GetInventoryUseCase;
 import com.flashticket.application.port.in.inventory.RestoreStockUseCase;
+import com.flashticket.application.port.out.event.EventRepositoryPort;
 import com.flashticket.application.port.out.inventory.InventoryRepositoryPort;
 import com.flashticket.domain.inventory.Inventory;
 import com.flashticket.global.exception.ApiException;
@@ -24,14 +25,26 @@ public class InventoryService
         GetInventoryUseCase {
 
   private final InventoryRepositoryPort inventoryRepositoryPort;
+  private final EventRepositoryPort eventRepositoryPort;
 
-  public InventoryService(InventoryRepositoryPort inventoryRepositoryPort) {
+  public InventoryService(
+      InventoryRepositoryPort inventoryRepositoryPort, EventRepositoryPort eventRepositoryPort) {
     this.inventoryRepositoryPort = inventoryRepositoryPort;
+    this.eventRepositoryPort = eventRepositoryPort;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>이벤트가 없으면 {@link ErrorCode#NOT_FOUND}, 같은 좌석 등급 재고가 이미 있으면 {@link
+   * ErrorCode#DUPLICATE_INVENTORY}를 던진다.
+   */
   @Override
   @Transactional
   public Inventory createInventory(CreateInventoryCommand command) {
+    if (eventRepositoryPort.findById(command.eventId()).isEmpty()) {
+      throw new ApiException(ErrorCode.NOT_FOUND, "Event not found: " + command.eventId());
+    }
     if (inventoryRepositoryPort
         .findByEventIdAndSeatCategory(command.eventId(), command.seatCategory())
         .isPresent()) {

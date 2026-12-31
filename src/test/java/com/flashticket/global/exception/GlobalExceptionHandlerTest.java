@@ -10,8 +10,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.sql.SQLException;
 import java.util.NoSuchElementException;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -19,6 +22,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -122,8 +126,31 @@ class GlobalExceptionHandlerTest {
         .andExpect(jsonPath("$.timestamp").exists());
   }
 
+  @ParameterizedTest(name = "SQLState {0} → {1} {2}")
+  @CsvSource({
+    "23505, 409, DUPLICATE_INVENTORY", // unique_violation
+    "23503, 400, INVALID_REQUEST", // foreign_key_violation
+    "23514, 400, INVALID_REQUEST", // check_violation
+  })
+  @DisplayName("Hibernate가 감싼 제약 위반은 유니크 위반일 때만 DUPLICATE_INVENTORY로 매핑된다")
+  void hibernateConstraintViolation_isDuplicateOnlyWhenUnique(
+      String sqlState, int expectedStatus, String expectedCode) throws Exception {
+    mockMvc
+        .perform(get("/test/hibernate-constraint/" + sqlState).accept(MediaType.APPLICATION_JSON))
+        .andExpect(status().is(expectedStatus))
+        .andExpect(jsonPath("$.code").value(expectedCode));
+  }
+
   @RestController
   static class TestController {
+    @GetMapping("/test/hibernate-constraint/{sqlState}")
+    String hibernateConstraint(@PathVariable String sqlState) {
+      throw new DataIntegrityViolationException(
+          "could not execute statement",
+          new ConstraintViolationException(
+              "constraint", new SQLException("violation", sqlState), "some_constraint"));
+    }
+
     @GetMapping("/test/api-ex")
     String apiEx() {
       throw new ApiException(ErrorCode.INVALID_REQUEST, "bad");

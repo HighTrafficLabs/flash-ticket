@@ -20,5 +20,9 @@ public enum ErrorCode {
   /** 대기열에 이미 있거나 이미 통과(ELIGIBLE) 등 중복 진입이 허용되지 않는 경우. */
   ALREADY_IN_QUEUE,
   /** 대기열 조회·이탈 등에서 해당 사용자가 대기열에 없는 경우. */
-  NOT_IN_QUEUE
+  NOT_IN_QUEUE,
+  /** 대기열 저장소 장애로 진입·조회·이탈을 처리할 수 없는 경우. 잠시 후 다시 시도할 수 있다. */
+  QUEUE_UNAVAILABLE,
+  /** 이벤트가 공개(PUBLISHED) 상태가 아니어서 대기열에 진입할 수 없는 경우. */
+  EVENT_NOT_ON_SALE
 }

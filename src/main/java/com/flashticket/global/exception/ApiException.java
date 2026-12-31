@@ -15,7 +15,16 @@ public class ApiException extends RuntimeException {
    * @param message 클라이언트에 노출 가능한 설명(민감 정보 금지)
    */
   public ApiException(ErrorCode errorCode, String message) {
-    super(message);
+    this(errorCode, message, null);
+  }
+
+  /**
+   * @param errorCode API 응답 {@code code} 및 HTTP 상태 매핑에 사용
+   * @param message 클라이언트에 노출 가능한 설명(민감 정보 금지)
+   * @param cause 원인 예외. 응답에는 포함되지 않는다.
+   */
+  public ApiException(ErrorCode errorCode, String message, Throwable cause) {
+    super(message, cause);
     this.errorCode = errorCode;
   }
 

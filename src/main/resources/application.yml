@@ -10,6 +10,9 @@ spring:
     redis:
       host: ${FLASH_REDIS_HOST:localhost}
       port: ${FLASH_REDIS_PORT:16379}
+      # 기본값은 60초다. Redis가 끊긴 동안 요청 스레드가 그만큼 묶이지 않도록 짧게 실패시킨다.
+      timeout: 1s
+      connect-timeout: 1s
   jpa:
     hibernate:
       ddl-auto: validate
@@ -23,6 +26,7 @@ app:
   id-generator:
     worker-id: 0
   queue:
+    admission-capacity: 500     # 이벤트당 동시에 ELIGIBLE 상태일 수 있는 최대 인원 (전체 인스턴스 합산)
     eligible-ttl-seconds: 300   # ELIGIBLE 상태 유지 시간 (초). 이 시간 내에 예매를 시작해야 한다.
     scheduler:
       interval-ms: 3000         # 통과 스케줄러 실행 주기 (ms)

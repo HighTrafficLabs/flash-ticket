@@ -3,7 +3,10 @@ package com.flashticket.adapter.in.web.queue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -16,13 +19,18 @@ import com.flashticket.application.port.in.queue.CheckQueuePositionUseCase;
 import com.flashticket.application.port.in.queue.CheckQueuePositionUseCase.QueueStatusResult;
 import com.flashticket.application.port.in.queue.EnterQueueUseCase;
 import com.flashticket.application.port.in.queue.EnterQueueUseCase.EnterQueueCommand;
+import com.flashticket.application.port.in.queue.LeaveQueueUseCase;
 import com.flashticket.domain.queue.QueueEntry;
 import com.flashticket.domain.queue.QueuePosition;
 import com.flashticket.domain.queue.QueueStatus;
 import com.flashticket.global.exception.ApiException;
 import com.flashticket.global.exception.ErrorCode;
+import java.util.NoSuchElementException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -45,6 +53,8 @@ class QueueControllerTest {
 
   @MockitoBean private CheckQueuePositionUseCase checkQueuePositionUseCase;
 
+  @MockitoBean private LeaveQueueUseCase leaveQueueUseCase;
+
   @Test
   @DisplayName("POST /api/v1/queue/enter 는 대기열에 진입하고 201 과 Location 을 반환한다")
   void enter_createsEntry_returns201() throws Exception {
@@ -62,11 +72,101 @@ class QueueControllerTest {
                     """))
         .andExpect(status().isCreated())
         .andExpect(header().string("Location", "/api/v1/queue/status?eventId=10&userId=1"))
-        .andExpect(jsonPath("$.eventId").value(10))
-        .andExpect(jsonPath("$.userId").value(1))
+        .andExpect(jsonPath("$.eventId").isString())
+        .andExpect(jsonPath("$.eventId").value("10"))
+        .andExpect(jsonPath("$.userId").isString())
+        .andExpect(jsonPath("$.userId").value("1"))
         .andExpect(jsonPath("$.status").value("WAITING"))
         .andExpect(jsonPath("$.rank").value(5))
         .andExpect(jsonPath("$.enteredAt").exists());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"eventId\":\"793773077711290368\",\"userId\":\"9007199254740993\"}",
+        "{\"eventId\":793773077711290368,\"userId\":9007199254740993}",
+      })
+  @DisplayName("POST /api/v1/queue/enter 는 2^53 을 넘는 ID 를 문자열·숫자 어느 쪽으로 받아도 그대로 처리한다")
+  void enter_acceptsStringAndNumericIds(String body) throws Exception {
+    long eventId = 793773077711290368L;
+    long userId = 9007199254740993L;
+    given(enterQueueUseCase.enter(eq(new EnterQueueCommand(eventId, userId))))
+        .willReturn(QueueEntry.create(eventId, userId).withRank(0L));
+
+    mockMvc
+        .perform(post("/api/v1/queue/enter").contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.eventId").value("793773077711290368"))
+        .andExpect(jsonPath("$.userId").value("9007199254740993"));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"EVENT_NOT_ON_SALE, 409", "QUEUE_UNAVAILABLE, 503"})
+  @DisplayName("POST /api/v1/queue/enter 는 판매 전 이벤트면 409, 저장소 장애면 503 을 반환한다")
+  void enter_whenRejected_mapsErrorCodeToStatus(ErrorCode errorCode, int expectedStatus)
+      throws Exception {
+    given(enterQueueUseCase.enter(eq(new EnterQueueCommand(10L, 1L))))
+        .willThrow(new ApiException(errorCode, "rejected"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/queue/enter")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"eventId":10,"userId":1}
+                    """))
+        .andExpect(status().is(expectedStatus))
+        .andExpect(jsonPath("$.code").value(errorCode.name()));
+  }
+
+  @Test
+  @DisplayName("POST /api/v1/queue/enter 는 이벤트가 없으면 404 를 반환한다")
+  void enter_whenEventMissing_returns404() throws Exception {
+    given(enterQueueUseCase.enter(eq(new EnterQueueCommand(10L, 1L))))
+        .willThrow(new NoSuchElementException("Event not found: 10"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/queue/enter")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"eventId":10,"userId":1}
+                    """))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+  }
+
+  @Test
+  @DisplayName("DELETE /api/v1/queue 는 대기열에서 제거하고 본문 없이 204 를 반환한다")
+  void leave_returns204() throws Exception {
+    mockMvc
+        .perform(delete("/api/v1/queue").param("eventId", "10").param("userId", "1"))
+        .andExpect(status().isNoContent())
+        .andExpect(content().string(""));
+
+    then(leaveQueueUseCase).should().leave(10L, 1L);
+  }
+
+  @Test
+  @DisplayName("DELETE /api/v1/queue 는 저장소 장애면 503, 파라미터가 빠지거나 0 이하면 400 을 반환한다")
+  void leave_whenFailed_returnsError() throws Exception {
+    willThrow(new ApiException(ErrorCode.QUEUE_UNAVAILABLE, "down"))
+        .given(leaveQueueUseCase)
+        .leave(10L, 1L);
+
+    mockMvc
+        .perform(delete("/api/v1/queue").param("eventId", "10").param("userId", "1"))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.code").value("QUEUE_UNAVAILABLE"));
+    mockMvc
+        .perform(delete("/api/v1/queue").param("eventId", "10"))
+        .andExpect(status().isBadRequest());
+    mockMvc
+        .perform(delete("/api/v1/queue").param("eventId", "10").param("userId", "0"))
+        .andExpect(status().isBadRequest());
   }
 
   @Test
