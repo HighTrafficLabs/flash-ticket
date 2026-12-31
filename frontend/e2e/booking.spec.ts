@@ -69,6 +69,7 @@ test('목록에서 공연을 골라 줄을 서고 입장한다', async ({ page, 
 	const heading = page.getByRole('heading', { name: '입장했어요' });
 	await expect(heading).toBeFocused();
 	await expect(page.getByText('좌석을 고르는 화면은 아직 만들고 있어요')).toBeVisible();
+	await expect(page.getByRole('status')).toHaveText('입장했어요.');
 });
 
 test('대기 중에 새로고침해도 순서와 진행이 이어진다', async ({ page, open }) => {
@@ -144,6 +145,38 @@ test('확인한 뒤에만 줄에서 나간다', async ({ page, open }) => {
 	await expect(page).toHaveURL(`/events/${show.id}`);
 	expect((await queue({})).state).toBe('absent');
 });
+
+for (const status of [204, 503]) {
+	test(`나가기 응답(${status})을 기다리다 옮겨 간 화면을 건드리지 않는다`, async ({
+		page,
+		open
+	}) => {
+		const { show } = await open();
+		let answer = () => {};
+		const held = new Promise<void>((done) => (answer = done));
+		await page.route('**/api/v1/queue?*', async (route) => {
+			await held;
+			await route.fulfill({ status });
+		});
+		await lineUp(page, show);
+		await ahead(page, '142');
+		await page.getByRole('button', { name: '줄에서 나가기' }).click();
+		await page.getByRole('button', { name: '나가기', exact: true }).click();
+		await page.getByRole('link', { name: '플래시 티켓' }).click();
+		await expect(page.getByRole('link', { name: show.title })).toBeVisible();
+
+		const streams: string[] = [];
+		page.on('request', (request) => {
+			if (request.url().includes('/queue/stream')) streams.push(request.url());
+		});
+		const answered = page.waitForResponse((response) => response.request().method() === 'DELETE');
+		answer();
+		await answered;
+		await page.waitForTimeout(500);
+		await expect(page).toHaveURL('/');
+		expect(streams).toEqual([]);
+	});
+}
 
 test('예매할 수 없는 상태를 알려 준다', async ({ page, open }) => {
 	const draft = await open({ status: 'DRAFT' });

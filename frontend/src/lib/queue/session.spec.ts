@@ -16,6 +16,7 @@ const notInQueue: Result<QueueStatus> = {
 function setup(initial: WaitingState = initialState(null)) {
 	const streams: (StreamHandlers & { closed: boolean })[] = [];
 	const fetchStatus = vi.fn(() => Promise.resolve<Result<QueueStatus>>(outage));
+	const requestLeave = vi.fn(() => Promise.resolve<Result<null>>({ ok: true, data: null }));
 	const seen: WaitingState[] = [];
 	const session = new WaitingSession({
 		initial,
@@ -25,6 +26,7 @@ function setup(initial: WaitingState = initialState(null)) {
 			return { close: () => (stream.closed = true) };
 		},
 		fetchStatus,
+		requestLeave,
 		onUpdate: (state) => seen.push(state),
 		random: () => 0.5
 	});
@@ -33,6 +35,7 @@ function setup(initial: WaitingState = initialState(null)) {
 		session,
 		streams,
 		fetchStatus,
+		requestLeave,
 		latestStream: () => streams[streams.length - 1],
 		state: () => seen[seen.length - 1]
 	};
@@ -114,6 +117,38 @@ describe('장애', () => {
 		}
 	});
 
+	it('한동안 잘 이어진 연결이 끊기면 간격을 처음부터 다시 센다', async () => {
+		const { streams, latestStream, fetchStatus } = setup();
+		fetchStatus.mockResolvedValue({ ok: true, data: waiting(7) });
+		for (let round = 1; round <= 3; round++) {
+			for (let t = 0; t < 60; t += 2) {
+				latestStream().onStatus(waiting(7));
+				await vi.advanceTimersByTimeAsync(2_000);
+			}
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(streams[round - 1].closed).toBe(true);
+			await vi.advanceTimersByTimeAsync(2_249);
+			expect(streams).toHaveLength(round);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(streams).toHaveLength(round + 1);
+		}
+	});
+
+	it('다시 연결하면 처음 받은 순번은 더 커도 믿고, 그 뒤로는 되돌리지 않는다', async () => {
+		const { latestStream, state, fetchStatus } = setup();
+		latestStream().onStatus(waiting(50));
+		latestStream().onDisconnect();
+		fetchStatus.mockResolvedValueOnce({ ok: true, data: waiting(900) });
+		await vi.advanceTimersByTimeAsync(2_250);
+		expect(state()).toMatchObject({ link: 'reconnecting', position: { rank: 900 } });
+
+		latestStream().onStatus(waiting(901));
+		expect(state()).toMatchObject({ link: 'live', position: { rank: 901 }, startRank: 901 });
+		latestStream().onStatus(waiting(880));
+		latestStream().onStatus(waiting(890));
+		expect(state()).toMatchObject({ link: 'live', position: { rank: 880 }, startRank: 901 });
+	});
+
 	it('서버가 9초쯤 조용한 것은 참고, 12초가 지나면 끊긴 연결로 본다', async () => {
 		const { streams, latestStream, state } = setup();
 		latestStream().onStatus(waiting(42));
@@ -163,6 +198,60 @@ describe('입장', () => {
 		await vi.advanceTimersByTimeAsync(30_000);
 		expect(state()).toEqual({ phase: 'absent', wasAdmitted: true });
 		expect(streams).toHaveLength(1);
+	});
+});
+
+describe('입장한 뒤 다른 탭에서 다시 줄을 섰을 때', () => {
+	it('새 순번으로 대기를 다시 시작한다', async () => {
+		const { streams, latestStream, state, fetchStatus } = setup();
+		latestStream().onStatus(waiting(3));
+		latestStream().onStatus({ status: 'ELIGIBLE' });
+		fetchStatus.mockResolvedValue({ ok: true, data: waiting(900) });
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(state()).toEqual({
+			phase: 'waiting',
+			position: { rank: 900, totalWaiting: 500 },
+			startRank: 900,
+			confirmed: true,
+			link: 'connecting'
+		});
+		expect(streams).toHaveLength(2);
+
+		latestStream().onStatus(waiting(899));
+		expect(state()).toMatchObject({ link: 'live', position: { rank: 899 }, startRank: 900 });
+	});
+});
+
+describe('나가기', () => {
+	const failed: Result<null> = { ok: false, failure: { kind: 'no-answer' } };
+
+	it('나가는 동안 스트림을 닫고, 나가지 못하면 다시 잇는다', async () => {
+		const { session, streams, requestLeave } = setup();
+		requestLeave.mockResolvedValueOnce(failed);
+		const leaving = session.leave();
+		expect(streams[0].closed).toBe(true);
+		expect(await leaving).toEqual({ left: false, stopped: false });
+		expect(streams).toHaveLength(2);
+
+		expect(await session.leave()).toEqual({ left: true, stopped: false });
+		expect(streams).toHaveLength(2);
+	});
+
+	it('답을 기다리는 사이 화면이 사라졌으면 실패해도 다시 잇지 않는다', async () => {
+		const { session, streams, requestLeave } = setup();
+		requestLeave.mockResolvedValueOnce(failed);
+		const leaving = session.leave();
+		session.stop();
+		await vi.advanceTimersByTimeAsync(120_000);
+		expect(streams).toHaveLength(1);
+		expect(await leaving).toEqual({ left: false, stopped: true });
+	});
+
+	it('답을 기다리는 사이 화면이 사라졌으면 나간 뒤에 멈췄다고 알린다', async () => {
+		const { session } = setup();
+		const leaving = session.leave();
+		session.stop();
+		expect(await leaving).toEqual({ left: true, stopped: true });
 	});
 });
 
