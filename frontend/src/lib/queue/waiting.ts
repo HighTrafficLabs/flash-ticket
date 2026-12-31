@@ -33,7 +33,8 @@ export function initialState(record: QueueRecord | null): WaitingState {
  * 서버가 알려 준 상태를 반영한다.
  *
  * 한 번 선 줄에서 순번은 줄기만 한다. 그래서 확인된 순번보다 큰 값은 늦게 도착한 메시지로 보고 버린다. 다만 저장된 기록과
- * 처음 맞춰 볼 때는 서버가 옳다. 값이 더 크면 기록이 예전에 섰던 줄의 것이다.
+ * 처음 맞춰 볼 때는 서버가 옳다. 값이 더 크면 기록이 예전에 섰던 줄의 것이다. 새 연결의 첫 값은 `applyFirstStatus`로
+ * 반영한다.
  */
 export function applyStatus(state: WaitingState, status: QueueStatus): WaitingState {
 	if (state.phase !== 'waiting') return state;
@@ -49,6 +50,11 @@ export function applyStatus(state: WaitingState, status: QueueStatus): WaitingSt
 		startRank: wentBack ? rank : (state.startRank ?? rank),
 		confirmed: true
 	};
+}
+
+/** 끊긴 사이에 다른 탭에서 나갔다가 다시 섰을 수 있다. 새로 연결해 처음 받은 순번은 더 커도 믿고 새로 시작한다. */
+export function applyFirstStatus(state: WaitingState, status: QueueStatus): WaitingState {
+	return applyStatus(state.phase === 'waiting' ? { ...state, confirmed: false } : state, status);
 }
 
 export function applyAbsent(state: WaitingState): WaitingState {

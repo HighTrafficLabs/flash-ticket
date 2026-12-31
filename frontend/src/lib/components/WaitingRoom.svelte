@@ -5,7 +5,7 @@
 	import { getEvent, getQueueStatus, leaveQueue, type ShowEvent } from '#lib/api/client.ts';
 	import { formatCount } from '#lib/format.ts';
 	import { getUserId } from '#lib/identity.ts';
-	import { shouldAnnounce, type Announcement } from '#lib/queue/announce.ts';
+	import { announce, type LiveText } from '#lib/queue/announce.ts';
 	import { readRecord, writeRecord } from '#lib/queue/record.ts';
 	import { WaitingSession } from '#lib/queue/session.ts';
 	import { openQueueStream } from '#lib/queue/stream.ts';
@@ -26,14 +26,14 @@
 	/** 공연 정보는 제목을 보여 줄 때만 쓴다. 불러오지 못해도 대기는 이어진다. */
 	let event = $state.raw<ShowEvent | null>(null);
 	let missing = $state(false);
-	let announcement = $state('');
-	let announced: Announcement | null = null;
+	let live = $state.raw<LiveText>({ text: '', last: null });
 	let root = $state<HTMLElement>();
 
 	const session = new WaitingSession({
 		initial: untrack(() => queue),
 		openStream: (handlers) => openQueueStream(id, userId, handlers),
 		fetchStatus: () => getQueueStatus(id, userId),
+		requestLeave: () => leaveQueue(id, userId),
 		onUpdate: update
 	});
 
@@ -51,9 +51,7 @@
 		const phaseChanged = next.phase !== queue.phase;
 		queue = next;
 		writeRecord(id, toRecord(next));
-		if (next.phase === 'waiting' && next.confirmed && next.position) {
-			announce(next.position.rank);
-		}
+		live = announce(live, next, Date.now());
 		if (phaseChanged) {
 			// 화면이 통째로 바뀌므로 새 제목부터 읽히게 한다.
 			void tick().then(() => {
@@ -64,24 +62,11 @@
 		}
 	}
 
-	function announce(rank: number) {
-		const now = Date.now();
-		if (!shouldAnnounce(announced, rank, now)) return;
-		announced = { rank, at: now };
-		announcement = rank === 0 ? '바로 다음 차례예요.' : `내 앞에 ${formatCount(rank)}명이 있어요.`;
-	}
-
-	/** 나가는 중에는 스트림이 먼저 '줄에 없음'을 알려 화면이 바뀌지 않도록 멈춘다. */
 	async function leave(): Promise<boolean> {
-		session.stop();
-		const result = await leaveQueue(id, userId);
-		if (!result.ok) {
-			session.start();
-			return false;
-		}
-		writeRecord(id, null);
-		await goto(eventHref, { replace: true });
-		return true;
+		const { left, stopped } = await session.leave();
+		if (left) writeRecord(id, null);
+		if (left && !stopped) await goto(eventHref, { replace: true });
+		return left;
 	}
 
 	function resume() {
@@ -130,4 +115,4 @@
 	</div>
 {/if}
 
-<p class="sr-only" role="status">{announcement}</p>
+<p class="sr-only" role="status">{live.text}</p>
